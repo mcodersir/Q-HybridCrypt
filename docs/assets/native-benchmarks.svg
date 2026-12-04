@@ -3,12 +3,12 @@
 <desc id="description">میانگین زمان روی یک ماشین برای QHC و sealed box در libsodium. اعداد دقیق در جدول هم آمده‌اند.</desc>
 <rect x="1" y="1" width="958" height="403" rx="18" fill="#101d32" stroke="#394a60"/>
 <g font-family="Tahoma, DejaVu Sans, sans-serif" fill="#f1f7ff">
-<text x="32" y="46" font-size="25" font-weight="700">‫زمان عملیات در حافظه · ۱ کیبی‌بایت‬</text>
-<text x="32" y="73" font-size="14" fill="#b9c9de">‫میانگین ۱۰۰۰ نمونه در هر مسیر · عدد کمتر یعنی سریع‌تر‬</text>
+<text x="670" y="46" font-size="25" font-weight="700" direction="rtl" unicode-bidi="embed" text-anchor="start">زمان عملیات در حافظه · ۱ کیبی‌بایت</text>
+<text x="670" y="73" font-size="14" fill="#b9c9de" direction="rtl" unicode-bidi="embed" text-anchor="start">میانگین ۱۰۰۰ نمونه در هر مسیر · عدد کمتر یعنی سریع‌تر</text>
 <rect x="698" y="34" width="14" height="14" rx="3" fill="#5ed5de"/>
-<text x="719" y="46" font-size="14">‫رمزگذاری‬</text>
+<text x="797" y="46" font-size="14" direction="rtl" unicode-bidi="embed" text-anchor="start">رمزگذاری</text>
 <rect x="814" y="34" width="14" height="14" rx="3" fill="#b4a0fa"/>
-<text x="835" y="46" font-size="14">‫رمزگشایی‬</text>
+<text x="926" y="46" font-size="14" direction="rtl" unicode-bidi="embed" text-anchor="start">رمزگشایی</text>
 
 <path d="M225 106v230" stroke="#344660"/><text x="225" y="363" text-anchor="middle" fill="#b9c9de" font-size="13">0</text>
 <path d="M367 106v230" stroke="#344660"/><text x="367" y="363" text-anchor="middle" fill="#b9c9de" font-size="13">40</text>
@@ -24,5 +24,5 @@
 <text x="32" y="293" font-size="15">libsodium</text>
 <rect x="225" y="271" width="136.85" height="16" rx="4" fill="#5ed5de"/><text x="370.85" y="284" font-size="13">38.55</text>
 <rect x="225" y="294" width="101.35" height="16" rx="4" fill="#b4a0fa"/><text x="335.35" y="307" font-size="13">28.55</text>
-<text x="225" y="389" font-size="14" fill="#b9c9de">‫میانگین زمان (میکروثانیه)‬</text>
+<text x="395" y="389" font-size="14" fill="#b9c9de" direction="rtl" unicode-bidi="embed" text-anchor="start">میانگین زمان (میکروثانیه)</text>
 </g></svg>
