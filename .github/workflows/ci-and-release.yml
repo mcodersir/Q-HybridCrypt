@@ -1,0 +1,54 @@
+name: C CI and tagged release
+on:
+  pull_request:
+  push:
+    branches: [main, v3-c-rewrite]
+    tags: ['v3.*']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    container: debian:13-slim
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends build-essential pkg-config libssl-dev git ca-certificates
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: make CFLAGS='-O2 -Werror' test example
+      - run: make sanitize
+
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: test
+    runs-on: ubuntu-latest
+    container: debian:13-slim
+    permissions:
+      contents: write
+    steps:
+      - run: apt-get update && apt-get install -y --no-install-recommends build-essential pkg-config libssl-dev git ca-certificates gh
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build and verify release assets
+        run: |
+          set -eu
+          make all
+          test "v$(build/qhc --version)" = "$GITHUB_REF_NAME"
+          name="q-hybridcrypt-$GITHUB_REF_NAME"
+          stage=$(mktemp -d)
+          mkdir -p "$stage/$name"
+          cp build/qhc build/libqhybridcrypt.a include/qhybridcrypt.h README.md LICENSE "$stage/$name/"
+          cp -r docs "$stage/$name/"
+          tar -C "$stage" -czf "$name-linux-x86_64.tar.gz" "$name"
+          git archive --prefix="$name/" --format=tar.gz -o "$name-source.tar.gz" HEAD
+          sha256sum "$name-linux-x86_64.tar.gz" "$name-source.tar.gz" > SHA256SUMS.txt
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          name="q-hybridcrypt-$GITHUB_REF_NAME"
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Q-HybridCrypt $GITHUB_REF_NAME" --notes-file docs/RELEASE.md "$name-linux-x86_64.tar.gz" "$name-source.tar.gz" SHA256SUMS.txt
