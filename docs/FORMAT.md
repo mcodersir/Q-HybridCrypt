@@ -1,58 +1,46 @@
-# QHC wire format and security model
+# مشخصات قالب باینری QHC
 
-QHC suite 1 is a project-specific envelope. It is not a standard HPKE wire format. There is no implicit downgrade or fallback to v2.
+[معماری](ARCHITECTURE_FA.md) · [مدل امنیتی](SECURITY_FA.md)
 
-| Offset | Bytes | Value |
+«مجموعه» در این صفحه به ترکیب الگوریتم‌ها و شناسهٔ قالب گفته می‌شود. مجموعه‌های ۱ و ۲ ورودی و برچسب جدا دارند و شناسهٔ همدیگر را رد می‌کنند. قالب باینری QHC مستقل است. فایل‌های v2 را با همان نسخه بخوان.
+
+## مجموعهٔ ۲ با X-Wing
+
+ترکیب ML-KEM-768 و X25519، بسط بذر، قالب کلید و ترکیب راز با SHA3-256 مطابق [پیش‌نویس X-Wing ویرایش ۱۱](https://www.ietf.org/archive/id/draft-connolly-cfrg-xwing-kem-11.html) است. سه بردار آزمون پیوست C آن در تست‌ها بررسی می‌شوند.
+
+| جایگاه از ابتدای فایل، بایت | اندازه، بایت | مقدار |
+|---:|---:|---|
+| 0 | 8 | `51 48 43 03 02 00 00 00` |
+| 8 | 32 | نمک تصادفی HKDF |
+| 40 | 1088 | متن کپسوله‌شدهٔ ML-KEM-768 |
+| 1128 | 32 | کلید عمومی موقت X25519 |
+| 1160 | 12 | nonce تصادفی AES-GCM |
+| 1172 | متغیر | متن رمزشدهٔ AES-256-GCM به اندازهٔ متن اصلی |
+| 16 بایت مانده به انتها | 16 | تگ اصالت AES-GCM |
+
+HKDF-SHA-256 در حالت استخراج و بسط، راز X-Wing و نمک سربرگ را می‌گیرد و کلید ۳۲ بایتی AES را مشتق می‌کند. مقدار `info` دقیقاً رشتهٔ ASCII برابر `Q-HybridCrypt v3 suite 2 / AEAD key` بدون NUL پایانی است. دادهٔ همراه GCM برابر سربرگ ۱٬۱۷۲ بایتی و سپس AAD بیرونی است. اندازهٔ کل فایل، اندازهٔ داده به‌علاوهٔ ۱٬۱۸۸ بایت است.
+
+بذر خصوصی خام ۳۲ بایت است. کلید عمومی خام ۱٬۲۱۶ بایت دارد که ۱٬۱۸۴ بایت اول متعلق به ML-KEM-768 و ۳۲ بایت آخر متعلق به X25519 است. ابزار خط فرمان بذر را بدون گذرواژه ذخیره می‌کند. برای بررسی هویت کلید، SHA-256 کل فایل کلید عمومی را در مسیر مورد اعتماد تطبیق بده.
+
+## مجموعهٔ ۱ با ML-KEM-768
+
+| جایگاه از ابتدای فایل، بایت | اندازه، بایت | مقدار |
 |---:|---:|---|
 | 0 | 8 | `51 48 43 03 01 00 00 00` |
-| 8 | 32 | Random HKDF salt |
-| 40 | 1088 | ML-KEM-768 encapsulation ciphertext |
-| 1128 | 12 | Random AES-GCM nonce |
-| 1140 | variable | AES-256-GCM ciphertext, same size as plaintext |
-| end minus 16 | 16 | AES-GCM authentication tag |
+| 8 | 32 | نمک تصادفی HKDF |
+| 40 | 1088 | متن کپسوله‌شدهٔ ML-KEM-768 |
+| 1128 | 12 | nonce تصادفی AES-GCM |
+| 1140 | متغیر | متن رمزشدهٔ AES-256-GCM |
+| 16 بایت مانده به انتها | 16 | تگ اصالت AES-GCM |
 
-The ML-KEM-768 sender uses the recipient public key and creates a 32-byte shared secret. The receiver decapsulates using the matching private key. Derive a 32-byte AES key with HKDF-SHA-256 in extract-and-expand mode, using the envelope salt and the exact ASCII info string `Q-HybridCrypt v3 suite 1 / AEAD key` (no NUL). The GCM associated data is the fixed 1140-byte header followed by the caller's optional external AAD. Use the nonce in the header. A decrypting caller must not act on plaintext until authentication succeeds. Envelope size is 1156 bytes plus plaintext size, and the ciphertext leaks the exact plaintext size. The C API accepts 64 MiB of plaintext and 64 KiB of associated data at most.
-
-Keys are OpenSSL ML-KEM-768 keys. The CLI serializes public keys as SPKI PEM and private keys as unencrypted PKCS#8 PEM. Authenticate public keys out of band. For example, compare the SHA-256 digest of the DER SubjectPublicKeyInfo over an already trusted channel:
+راز ۳۲ بایتی از ML-KEM-768 به دست می‌آید. HKDF-SHA-256 در حالت استخراج و بسط از نمک سربرگ و `Q-HybridCrypt v3 suite 1 / AEAD key` بدون NUL استفاده می‌کند. دادهٔ همراه GCM برابر سربرگ ۱٬۱۴۰ بایتی و سپس AAD بیرونی است. سربار مجموعهٔ ۱ برابر ۱٬۱۵۶ بایت است. CLI کلید عمومی را با SPKI PEM و کلید خصوصی را با PKCS#8 PEM بدون رمز ذخیره می‌کند.
 
 ```sh
 openssl pkey -pubin -in public.pem -outform DER | openssl dgst -sha256
 ```
 
-The v3 Argon2id password record is 52 bytes: header `51 50 03 01`, 16-byte randomly generated salt, then 32-byte digest. It uses Argon2id v0x13, 65536 KiB, 3 iterations, 1 lane, no additional data or secret. It is not a PHC-encoded string. Use rate limiting and explicit concurrency limits on servers. Caller-supplied password buffers are not erased by the library.
+## محدودیت‌ها و رکورد گذرواژه
 
-## Limits
+هر دو مسیر تا ۶۴ مِبی‌بایت داده و ۶۴ کیبی‌بایت AAD می‌پذیرند. طول متن اصلی از اندازهٔ فایل معلوم است. خروجی پیش از تأیید تگ به فراخوان تحویل داده نمی‌شود. برنامهٔ فراخوان مسئول هویت فرستنده و جلوگیری از بازپخش است. با سرقت بذر خصوصی، فایل‌های گذشتهٔ همان گیرنده قابل بازشدن‌اند.
 
-This design does not authenticate the sender, hide message length, prevent replay, or offer forward secrecy against compromise of the static recipient private key. Control those risks at the application layer. The Linux CLI uses an output directory that supports hard links so it can publish without overwriting an existing file. A process or machine crash can leave a restricted temporary file; use a trusted destination directory. The design has not been independently audited and is not FIPS validated.
-
-## Suite 2 (v3.1)
-
-Suite 2 uses the [X-Wing KEM, IETF draft -11](https://www.ietf.org/archive/id/draft-connolly-cfrg-xwing-kem-11.html),
-with the same HKDF and GCM algorithms as suite 1. X-Wing defines the
-ML-KEM-768 and X25519 composition, including the SHA3-256 combiner, seed
-expansion and key encodings. Tests include all three Appendix C vectors from
-that revision. The QHC framing around it is project-specific.
-
-| Offset | Bytes | Value |
-|---:|---:|---|
-| 0 | 8 | `51 48 43 03 02 00 00 00` |
-| 8 | 32 | Random HKDF salt |
-| 40 | 1088 | ML-KEM-768 ciphertext (first component of X-Wing ciphertext) |
-| 1128 | 32 | X25519 ephemeral public key (second component) |
-| 1160 | 12 | Random AES-GCM nonce |
-| 1172 | variable | AES-256-GCM ciphertext |
-| end minus 16 | 16 | AES-GCM tag |
-
-Use the X-Wing shared secret as HKDF input and exact ASCII info
-`Q-HybridCrypt v3 suite 2 / AEAD key` without a terminating NUL. The
-GCM associated data is the 1172-byte header followed by any external AAD.
-The overhead is 1188 bytes. The message and AAD limits match suite 1.
-Suite 2 uses a raw 32-byte private seed and a 1216-byte raw public key
-(1184 bytes of ML-KEM-768 public key followed by 32 bytes of X25519
-public key). The CLI stores the seed unencrypted. Use a trusted channel
-to check the SHA-256 digest of the complete public key file.
-
-The two suites have separate entry points and domain labels. Opening either
-suite rejects the other suite's identifier. There is no downgrade path.
-Both share the limits above for sender identity, replay, length leakage and
-past ciphertext exposure after recipient key compromise.
+رکورد Argon2id در API بومی ۵۲ بایت است. شناسهٔ `51 50 03 01`، نمک تصادفی ۱۶ بایتی و خروجی ۳۲ بایتی دارد. پارامترها شامل Argon2id نسخهٔ `0x13`، حافظهٔ ۶۵٬۵۳۶ KiB، سه تکرار و یک lane هستند. این رکورد قالب رشته‌ای PHC ندارد. سقف هم‌زمانی و نرخ درخواست را در سرویس اعمال کن و حافظهٔ گذرواژهٔ ورودی را در برنامه پاک کن.

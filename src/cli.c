@@ -1,73 +1,9 @@
-#define _POSIX_C_SOURCE 200809L
+#include "cli_file.h"
 #include "qhybridcrypt.h"
 #include <openssl/crypto.h>
 #include <openssl/pem.h>
-#include <unistd.h>
-#include <sys/stat.h>
-#include <errno.h>
-#include <stdint.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
-
-static int load(const char *path, size_t max, unsigned char **buf, size_t *len)
-{
-    FILE *f = fopen(path, "rb");
-    struct stat s;
-    unsigned char *p;
-    size_t n;
-    if (!f) return 0;
-    if (fstat(fileno(f), &s) || !S_ISREG(s.st_mode) || s.st_size < 0 ||
-        (uintmax_t)s.st_size > max) {
-        fclose(f);
-        return 0;
-    }
-    n = (size_t)s.st_size;
-    p = OPENSSL_malloc(n ? n : 1);
-    if (!p) {
-        fclose(f);
-        return 0;
-    }
-    int ok = fread(p, 1, n, f) == n && fgetc(f) == EOF && !ferror(f);
-    if (fclose(f) != 0) ok = 0;
-    if (!ok) {
-        qhc_free(p, n);
-        return 0;
-    }
-    *buf = p;
-    *len = n;
-    return 1;
-}
-
-/* Write and sync a mode-0600 file, then publish it without replacing a path. */
-static int save(const char *dest, const void *buf, size_t len)
-{
-    size_t n = strlen(dest);
-    const char suffix[] = ".qhc-XXXXXX";
-    if (n > SIZE_MAX - sizeof(suffix)) return 0;
-    char *tmp = malloc(n + sizeof(suffix));
-    if (!tmp) return 0;
-    memcpy(tmp, dest, n);
-    memcpy(tmp + n, suffix, sizeof(suffix));
-    int fd = mkstemp(tmp);
-    int ok = fd >= 0;
-    size_t done = 0;
-    if (ok) {
-        while (done < len) {
-            ssize_t w = write(fd, (const unsigned char *)buf + done, len - done);
-            if (w < 0 && errno == EINTR) continue;
-            if (w <= 0) { ok = 0; break; }
-            done += (size_t)w;
-        }
-        if (ok && fsync(fd) != 0) ok = 0;
-        if (close(fd) != 0) ok = 0;
-        if (ok && link(tmp, dest) != 0) ok = 0;
-        if (unlink(tmp) != 0)
-            fprintf(stderr, "qhc: could not remove restricted temporary file: %s\n", tmp);
-    }
-    free(tmp);
-    return ok;
-}
 
 static int no_password(char *buf, int size, int rwflag, void *u)
 {
@@ -75,12 +11,12 @@ static int no_password(char *buf, int size, int rwflag, void *u)
     return 0;
 }
 
-static EVP_PKEY *read_key(const char *path, int private_key)
+static EVP_PKEY *read_key(const qhc_path *path, int private_key)
 {
     unsigned char *buf = NULL;
     size_t len = 0;
     EVP_PKEY *key = NULL;
-    if (!load(path, 16384, &buf, &len)) return NULL;
+    if (!qhc_file_load(path, 16384, &buf, &len)) return NULL;
     BIO *bio = BIO_new_mem_buf(buf, (int)len);
     if (bio) {
         key = private_key ? PEM_read_bio_PrivateKey(bio, NULL, no_password, NULL)
@@ -101,14 +37,14 @@ static void clear_private_bio(BIO *bio)
     BIO_free(bio);
 }
 
-static int keygen(const char *priv, const char *pub)
+static int keygen(const qhc_path *priv, const qhc_path *pub)
 {
     EVP_PKEY *key = NULL;
     BIO *a = NULL, *b = NULL;
     char *p = NULL, *q = NULL;
     long n, m;
     int ok = 0;
-    if (!strcmp(priv, pub)) {
+    if (!qhc_path_compare(priv, pub)) {
         fprintf(stderr, "qhc: private and public paths must differ\n");
         return 1;
     }
@@ -121,11 +57,11 @@ static int keygen(const char *priv, const char *pub)
     }
     n = BIO_get_mem_data(a, &p);
     m = BIO_get_mem_data(b, &q);
-    if (n <= 0 || m <= 0 || !save(priv, p, (size_t)n)) {
+    if (n <= 0 || m <= 0 || !qhc_file_save(priv, p, (size_t)n)) {
         fprintf(stderr, "qhc: could not create private key (existing paths are never replaced)\n");
         goto done;
     }
-    if (!save(pub, q, (size_t)m)) {
+    if (!qhc_file_save(pub, q, (size_t)m)) {
         fprintf(stderr, "qhc: public key not written; the private key was saved\n");
         goto done;
     }
@@ -137,34 +73,34 @@ done:
     return ok ? 0 : 1;
 }
 
-static int hybrid_key_file(const char *priv, const char *pub, int generate)
+static int hybrid_key_file(const qhc_path *priv, const qhc_path *pub, int generate)
 {
     unsigned char seed[QHC_HYBRID_PRIVATE_SIZE], key[QHC_HYBRID_PUBLIC_SIZE];
     int ok = 0;
     if (generate) {
-        if (!strcmp(priv, pub)) {
+        if (!qhc_path_compare(priv, pub)) {
             fprintf(stderr, "qhc: private and public paths must differ\n");
             return 1;
         }
         if (qhc_hybrid_keygen(seed, sizeof(seed), key, sizeof(key)) == QHC_OK &&
-            save(priv, seed, sizeof(seed))) {
-            ok = save(pub, key, sizeof(key));
+            qhc_file_save(priv, seed, sizeof(seed))) {
+            ok = qhc_file_save(pub, key, sizeof(key));
             if (!ok) fprintf(stderr, "qhc: private key saved; recover the public key with hybrid-public\n");
         }
         OPENSSL_cleanse(seed, sizeof(seed));
     } else {
         unsigned char *stored = NULL;
         size_t n = 0;
-        ok = load(priv, sizeof(seed), &stored, &n) &&
+        ok = qhc_file_load(priv, sizeof(seed), &stored, &n) &&
              qhc_hybrid_public(stored, n, key, sizeof(key)) == QHC_OK &&
-             save(pub, key, sizeof(key));
+             qhc_file_save(pub, key, sizeof(key));
         qhc_free(stored, n);
     }
     if (!ok) fprintf(stderr, "qhc: hybrid key operation failed\n");
     return ok ? 0 : 1;
 }
 
-static int file_op(int decrypt, int hybrid, char **argv, const char *aad_path)
+static int file_op(int decrypt, int hybrid, qhc_path **argv, const qhc_path *aad_path)
 {
     EVP_PKEY *key = NULL;
     unsigned char *raw = NULL, *data = NULL, *aad = NULL, *out = NULL;
@@ -172,10 +108,10 @@ static int file_op(int decrypt, int hybrid, char **argv, const char *aad_path)
     size_t overhead = hybrid ? QHC_HYBRID_OVERHEAD : QHC_OVERHEAD;
     size_t key_size = decrypt ? QHC_HYBRID_PRIVATE_SIZE : QHC_HYBRID_PUBLIC_SIZE;
     int error = 1;
-    int key_ok = hybrid ? load(argv[0], key_size, &raw, &kn) && kn == key_size
+    int key_ok = hybrid ? qhc_file_load(argv[0], key_size, &raw, &kn) && kn == key_size
                         : (key = read_key(argv[0], decrypt)) != NULL;
-    if (!key_ok || !load(argv[1], QHC_MAX_INPUT + (decrypt ? overhead : 0), &data, &n) ||
-        (aad_path && !load(aad_path, QHC_MAX_AAD, &aad, &a))) {
+    if (!key_ok || !qhc_file_load(argv[1], QHC_MAX_INPUT + (decrypt ? overhead : 0), &data, &n) ||
+        (aad_path && !qhc_file_load(aad_path, QHC_MAX_AAD, &aad, &a))) {
         fprintf(stderr, "qhc: could not read key, input, or AAD; check file types and limits\n");
         goto done;
     }
@@ -191,7 +127,7 @@ static int file_op(int decrypt, int hybrid, char **argv, const char *aad_path)
         fprintf(stderr, "qhc: %s\n", qhc_error(s));
         goto done;
     }
-    if (!save(argv[2], out, o)) {
+    if (!qhc_file_save(argv[2], out, o)) {
         fprintf(stderr, "qhc: could not create output (existing paths are never replaced)\n");
         goto done;
     }
@@ -218,25 +154,25 @@ static void usage(FILE *f)
           "  qhc --version\n", f);
 }
 
-int main(int argc, char **argv)
+int qhc_cli_main(int argc, qhc_path **argv)
 {
-    if (argc == 2 && !strcmp(argv[1], "--version")) {
+    if (argc == 2 && !qhc_path_compare(argv[1], QHC_PATH_TEXT("--version"))) {
         puts(QHC_VERSION);
         return 0;
     }
-    if (argc == 2 && !strcmp(argv[1], "--help")) {
+    if (argc == 2 && !qhc_path_compare(argv[1], QHC_PATH_TEXT("--help"))) {
         usage(stdout);
         return 0;
     }
-    if (argc == 4 && !strcmp(argv[1], "hybrid-keygen")) return hybrid_key_file(argv[2], argv[3], 1);
-    if (argc == 4 && !strcmp(argv[1], "hybrid-public")) return hybrid_key_file(argv[2], argv[3], 0);
+    if (argc == 4 && !qhc_path_compare(argv[1], QHC_PATH_TEXT("hybrid-keygen"))) return hybrid_key_file(argv[2], argv[3], 1);
+    if (argc == 4 && !qhc_path_compare(argv[1], QHC_PATH_TEXT("hybrid-public"))) return hybrid_key_file(argv[2], argv[3], 0);
     if ((argc == 5 || argc == 6) &&
-        (!strcmp(argv[1], "hybrid-decrypt") || !strcmp(argv[1], "hybrid-encrypt")))
-        return file_op(!strcmp(argv[1], "hybrid-decrypt"), 1, argv + 2, argc == 6 ? argv[5] : NULL);
-    if (argc == 4 && !strcmp(argv[1], "keygen")) return keygen(argv[2], argv[3]);
+        (!qhc_path_compare(argv[1], QHC_PATH_TEXT("hybrid-decrypt")) || !qhc_path_compare(argv[1], QHC_PATH_TEXT("hybrid-encrypt"))))
+        return file_op(!qhc_path_compare(argv[1], QHC_PATH_TEXT("hybrid-decrypt")), 1, argv + 2, argc == 6 ? argv[5] : NULL);
+    if (argc == 4 && !qhc_path_compare(argv[1], QHC_PATH_TEXT("keygen"))) return keygen(argv[2], argv[3]);
     if ((argc == 5 || argc == 6) &&
-        (!strcmp(argv[1], "decrypt") || !strcmp(argv[1], "encrypt")))
-        return file_op(!strcmp(argv[1], "decrypt"), 0, argv + 2, argc == 6 ? argv[5] : NULL);
+        (!qhc_path_compare(argv[1], QHC_PATH_TEXT("decrypt")) || !qhc_path_compare(argv[1], QHC_PATH_TEXT("encrypt"))))
+        return file_op(!qhc_path_compare(argv[1], QHC_PATH_TEXT("decrypt")), 0, argv + 2, argc == 6 ? argv[5] : NULL);
     usage(stderr);
     return 2;
 }

@@ -8,7 +8,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
 #include <time.h>
+#endif
 
 typedef struct {
     const char *name;
@@ -59,9 +63,15 @@ static int sodium_open(const void *key, const unsigned char *in, size_t n, unsig
 
 static double now(void)
 {
+#ifdef _WIN32
+    LARGE_INTEGER ticks, frequency;
+    if (!QueryPerformanceFrequency(&frequency) || !QueryPerformanceCounter(&ticks)) exit(2);
+    return (double)ticks.QuadPart / (double)frequency.QuadPart;
+#else
     struct timespec t;
     if (clock_gettime(CLOCK_MONOTONIC, &t)) exit(2);
     return (double)t.tv_sec + (double)t.tv_nsec / 1e9;
+#endif
 }
 
 static int run(const mode *m, size_t n, size_t count)
