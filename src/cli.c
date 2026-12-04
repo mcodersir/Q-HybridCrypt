@@ -137,19 +137,56 @@ done:
     return ok ? 0 : 1;
 }
 
-static int file_op(int decrypt, char **argv, const char *aad_path)
+static int hybrid_key_file(const char *priv, const char *pub, int generate)
 {
-    EVP_PKEY *key = read_key(argv[0], decrypt);
-    unsigned char *data = NULL, *aad = NULL, *out = NULL;
-    size_t n = 0, a = 0, o = 0;
+    unsigned char seed[QHC_HYBRID_PRIVATE_SIZE], key[QHC_HYBRID_PUBLIC_SIZE];
+    int ok = 0;
+    if (generate) {
+        if (!strcmp(priv, pub)) {
+            fprintf(stderr, "qhc: private and public paths must differ\n");
+            return 1;
+        }
+        if (qhc_hybrid_keygen(seed, sizeof(seed), key, sizeof(key)) == QHC_OK &&
+            save(priv, seed, sizeof(seed))) {
+            ok = save(pub, key, sizeof(key));
+            if (!ok) fprintf(stderr, "qhc: private key saved; recover the public key with hybrid-public\n");
+        }
+        OPENSSL_cleanse(seed, sizeof(seed));
+    } else {
+        unsigned char *stored = NULL;
+        size_t n = 0;
+        ok = load(priv, sizeof(seed), &stored, &n) &&
+             qhc_hybrid_public(stored, n, key, sizeof(key)) == QHC_OK &&
+             save(pub, key, sizeof(key));
+        qhc_free(stored, n);
+    }
+    if (!ok) fprintf(stderr, "qhc: hybrid key operation failed\n");
+    return ok ? 0 : 1;
+}
+
+static int file_op(int decrypt, int hybrid, char **argv, const char *aad_path)
+{
+    EVP_PKEY *key = NULL;
+    unsigned char *raw = NULL, *data = NULL, *aad = NULL, *out = NULL;
+    size_t kn = 0, n = 0, a = 0, o = 0;
+    size_t overhead = hybrid ? QHC_HYBRID_OVERHEAD : QHC_OVERHEAD;
+    size_t key_size = decrypt ? QHC_HYBRID_PRIVATE_SIZE : QHC_HYBRID_PUBLIC_SIZE;
     int error = 1;
-    if (!key || !load(argv[1], QHC_MAX_INPUT + (decrypt ? QHC_OVERHEAD : 0), &data, &n) ||
+    int key_ok = hybrid ? load(argv[0], key_size, &raw, &kn) && kn == key_size
+                        : (key = read_key(argv[0], decrypt)) != NULL;
+    if (!key_ok || !load(argv[1], QHC_MAX_INPUT + (decrypt ? overhead : 0), &data, &n) ||
         (aad_path && !load(aad_path, QHC_MAX_AAD, &aad, &a))) {
         fprintf(stderr, "qhc: could not read key, input, or AAD; check file types and limits\n");
         goto done;
     }
-    qhc_status s = decrypt ? qhc_open(key, data, n, aad, a, &out, &o)
-                           : qhc_seal(key, data, n, aad, a, &out, &o);
+    qhc_status s;
+    if (hybrid) {
+        s = decrypt ? qhc_hybrid_open(raw, kn, data, n, aad, a, &out, &o)
+                    : qhc_hybrid_seal(raw, kn, data, n, aad, a, &out, &o);
+    } else {
+        s = decrypt ? qhc_open(key, data, n, aad, a, &out, &o)
+                    : qhc_seal(key, data, n, aad, a, &out, &o);
+    }
     if (s != QHC_OK) {
         fprintf(stderr, "qhc: %s\n", qhc_error(s));
         goto done;
@@ -161,6 +198,7 @@ static int file_op(int decrypt, char **argv, const char *aad_path)
     error = 0;
 done:
     EVP_PKEY_free(key);
+    qhc_free(raw, kn);
     qhc_free(data, n);
     qhc_free(aad, a);
     qhc_free(out, o);
@@ -170,6 +208,10 @@ done:
 static void usage(FILE *f)
 {
     fputs("qhc " QHC_VERSION "\n"
+          "  qhc hybrid-keygen PRIVATE.xsk PUBLIC.xpk\n"
+          "  qhc hybrid-public PRIVATE.xsk PUBLIC.xpk\n"
+          "  qhc hybrid-encrypt PUBLIC.xpk INPUT OUTPUT [AAD_FILE]\n"
+          "  qhc hybrid-decrypt PRIVATE.xsk INPUT OUTPUT [AAD_FILE]\n"
           "  qhc keygen PRIVATE.pem PUBLIC.pem\n"
           "  qhc encrypt PUBLIC.pem INPUT OUTPUT [AAD_FILE]\n"
           "  qhc decrypt PRIVATE.pem INPUT OUTPUT [AAD_FILE]\n"
@@ -186,10 +228,15 @@ int main(int argc, char **argv)
         usage(stdout);
         return 0;
     }
+    if (argc == 4 && !strcmp(argv[1], "hybrid-keygen")) return hybrid_key_file(argv[2], argv[3], 1);
+    if (argc == 4 && !strcmp(argv[1], "hybrid-public")) return hybrid_key_file(argv[2], argv[3], 0);
+    if ((argc == 5 || argc == 6) &&
+        (!strcmp(argv[1], "hybrid-decrypt") || !strcmp(argv[1], "hybrid-encrypt")))
+        return file_op(!strcmp(argv[1], "hybrid-decrypt"), 1, argv + 2, argc == 6 ? argv[5] : NULL);
     if (argc == 4 && !strcmp(argv[1], "keygen")) return keygen(argv[2], argv[3]);
     if ((argc == 5 || argc == 6) &&
         (!strcmp(argv[1], "decrypt") || !strcmp(argv[1], "encrypt")))
-        return file_op(!strcmp(argv[1], "decrypt"), argv + 2, argc == 6 ? argv[5] : NULL);
+        return file_op(!strcmp(argv[1], "decrypt"), 0, argv + 2, argc == 6 ? argv[5] : NULL);
     usage(stderr);
     return 2;
 }

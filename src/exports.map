@@ -1,0 +1,15 @@
+{
+    global:
+        qhc_keygen;
+        qhc_seal;
+        qhc_open;
+        qhc_free;
+        qhc_password_hash;
+        qhc_password_verify;
+        qhc_error;
+        qhc_hybrid_keygen;
+        qhc_hybrid_public;
+        qhc_hybrid_seal;
+        qhc_hybrid_open;
+    local: *;
+};

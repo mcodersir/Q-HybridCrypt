@@ -38,3 +38,19 @@ for i in range(31):
         samples.append((u - t, v - u))
 print([mean(column) * 1e6 for column in zip(*samples)])
 ```
+
+## Comparing suite 1 and suite 2 in 3.1.0
+
+A Linux x86-64 run with GCC 14.2.0 and OpenSSL 3.5.9 gave the following
+in-memory means. Both suites use the same build and payloads.
+
+| Payload | Suite | Samples | Encrypt | Decrypt |
+|---|---|---:|---:|---:|
+| 1 KiB | ML-KEM-768 (suite 1) | 1000 | 24.15 µs | 34.86 µs |
+| 1 KiB | X-Wing (suite 2) | 1000 | 82.48 µs | 161.31 µs |
+| 1 MiB | ML-KEM-768 (suite 1) | 100 | 171.92 µs | 207.02 µs |
+| 1 MiB | X-Wing (suite 2) | 100 | 224.25 µs | 327.75 µs |
+
+Suite 2 performs X25519 and SHA3 in addition to ML-KEM. It also expands the
+private seed during every open. Run `make bench` to measure both suites on
+your own system.

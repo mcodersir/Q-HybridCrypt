@@ -1,8 +1,8 @@
-name: C CI and tagged release
+name: C CI and releases
 on:
   pull_request:
   push:
-    branches: [main, v3-c-rewrite]
+    branches: [main]
     tags: ['v3.*']
 
 permissions:
@@ -13,42 +13,76 @@ jobs:
     runs-on: ubuntu-latest
     container: debian:13-slim
     steps:
-      - run: apt-get update && apt-get install -y --no-install-recommends build-essential pkg-config libssl-dev git ca-certificates
+      - run: apt-get update && apt-get install -y --no-install-recommends build-essential pkg-config libssl-dev git ca-certificates curl unzip python3 golang-go default-jre-headless
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - run: make CFLAGS='-O2 -Werror' test example
+      - run: make -j2 CFLAGS='-O2 -Werror' all test example
       - run: make sanitize
+      - name: Test bindings
+        shell: bash
+        run: |
+          set -euo pipefail
+          deps=$(mktemp -d)
+          curl -fsSL --retry 3 https://github.com/JetBrains/kotlin/releases/download/v2.2.21/kotlin-compiler-2.2.21.zip -o "$deps/kotlin.zip"
+          curl -fsSL --retry 3 https://raw.githubusercontent.com/java-native-access/jna/5.17.0/dist/jna.jar -o "$deps/jna.jar"
+          printf '%s  %s\n' \
+            a623871f1cd9c938946948b70ef9170879f0758043885bbd30c32f024e511714 "$deps/kotlin.zip" \
+            b3a9408e7c51e08ef0e3bfcc08f443f6ec0f6191ba8cd7c18d53d2b22e5bdbc0 "$deps/jna.jar" | sha256sum -c
+          unzip -q "$deps/kotlin.zip" -d "$deps"
+          KOTLINC="$deps/kotlinc/bin/kotlinc" JNA_JAR="$deps/jna.jar" make test-bindings
 
   release:
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: github.event_name == 'push' && (github.ref_type == 'tag' || github.ref == 'refs/heads/main')
     needs: test
     runs-on: ubuntu-latest
     container: debian:13-slim
     permissions:
       contents: write
+    concurrency:
+      group: qhc-release
+      cancel-in-progress: false
     steps:
       - run: apt-get update && apt-get install -y --no-install-recommends build-essential pkg-config libssl-dev git ca-certificates gh
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
-      - name: Build and verify release assets
+      - name: Build and publish verified archives
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
         run: |
-          set -eu
+          set -euo pipefail
           make all
-          test "v$(build/qhc --version)" = "$GITHUB_REF_NAME"
-          name="q-hybridcrypt-$GITHUB_REF_NAME"
+          version="v$(build/qhc --version)"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$version" == "$GITHUB_REF_NAME" ]]
+            target=(--verify-tag)
+          else
+            # This main-branch rule authorizes initial publication of v3.1.0.
+            [[ "$version" == v3.1.0 ]] || exit 0
+            tag_ref=$(git ls-remote --refs --tags origin "refs/tags/$version")
+            if [[ -z "$tag_ref" ]]; then
+              target=(--target "$GITHUB_SHA")
+            elif [[ "${tag_ref%%$'\t'*}" == "$GITHUB_SHA" ]]; then
+              target=(--verify-tag)
+            else
+              exit 0
+            fi
+          fi
+          if gh release view "$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            exit 0
+          fi
+          name="q-hybridcrypt-$version"
           stage=$(mktemp -d)
-          mkdir -p "$stage/$name"
-          cp build/qhc build/libqhybridcrypt.a include/qhybridcrypt.h README.md LICENSE "$stage/$name/"
-          cp -r docs "$stage/$name/"
+          root="$stage/$name"
+          mkdir -p "$root/build"
+          cp build/qhc build/libqhybridcrypt.a build/libqhybridcrypt.so "$root/build/"
+          cp -r include examples bindings docs README.md LICENSE "$root/"
+          "$root/build/qhc" --version
           tar -C "$stage" -czf "$name-linux-x86_64.tar.gz" "$name"
           git archive --prefix="$name/" --format=tar.gz -o "$name-source.tar.gz" HEAD
           sha256sum "$name-linux-x86_64.tar.gz" "$name-source.tar.gz" > SHA256SUMS.txt
-      - name: Create GitHub release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -eu
-          name="q-hybridcrypt-$GITHUB_REF_NAME"
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Q-HybridCrypt $GITHUB_REF_NAME" --notes-file docs/RELEASE.md "$name-linux-x86_64.tar.gz" "$name-source.tar.gz" SHA256SUMS.txt
+          gh release create "$version" --repo "$GITHUB_REPOSITORY" "${target[@]}" \
+            --title "Q-HybridCrypt $version" --notes-file docs/RELEASE.md \
+            "$name-linux-x86_64.tar.gz" "$name-source.tar.gz" SHA256SUMS.txt
