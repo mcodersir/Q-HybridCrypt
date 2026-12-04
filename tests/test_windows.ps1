@@ -1,5 +1,6 @@
 param([string]$Qhc = "./build/qhc.exe")
 $ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $false
 $exe = (Resolve-Path -LiteralPath $Qhc).Path
 $dir = Join-Path ([System.IO.Path]::GetTempPath()) ("qhc آزمون " + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $dir | Out-Null
@@ -34,6 +35,7 @@ try {
     if ($LASTEXITCODE -eq 0 -or $hash -ne (Get-FileHash -LiteralPath 'خروجی.bin').Hash) {
         throw 'Existing file was overwritten'
     }
+    Invoke-Qhc --version
     Write-Output 'Portable native Windows test passed: Persian paths, ACL, AAD and safe output.'
 }
 finally {
