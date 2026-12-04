@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="465" viewBox="0 0 1000 465" role="img" aria-labelledby="title description">
+  <title id="title">مسیر ساخت و باز کردن فایل رمز‌شده</title>
+  <desc id="description">فرستنده با کلید عمومی گیرنده فایل را رمز می‌کند. گیرنده با کلید خصوصی و پس از بررسی تگ فایل را باز می‌کند. در حالت QKD هر دو طرف کلید اضافی را از مدیریت کلید محلی می‌گیرند.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0 0 6 3 0 6z" fill="#6fe0cc"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="998" height="463" rx="22" fill="#0b1628" stroke="#30455d"/>
+  <g font-family="Tahoma, DejaVu Sans, sans-serif">
+    <text x="965" y="53" direction="rtl" text-anchor="start" fill="#f3f8ff" font-size="26" font-weight="700">مسیر فایل از فرستنده تا گیرنده</text>
+    <text x="965" y="82" direction="rtl" text-anchor="start" fill="#a9bcd3" font-size="15">کلید خصوصی پیش گیرنده می‌ماند. فقط بستهٔ رمز‌شده منتقل می‌شود.</text>
+    <rect x="654" y="107" width="312" height="240" rx="14" fill="#132c46" stroke="#396586"/>
+    <rect x="34" y="107" width="312" height="240" rx="14" fill="#153739" stroke="#39766d"/>
+    <rect x="389" y="173" width="222" height="113" rx="13" fill="#1e2c47" stroke="#808dc3"/>
+    <path d="M647 225H620" stroke="#6fe0cc" stroke-width="2.5" marker-end="url(#arrow)"/>
+    <path d="M382 225H354" stroke="#6fe0cc" stroke-width="2.5" marker-end="url(#arrow)"/>
+    <path d="M485 199h23l11 11v22h-34z M508 199v11h11 M492 219h19 M492 226h19" fill="none" stroke="#c1ccfb" stroke-width="1.7" stroke-linejoin="round"/>
+    <text x="500" y="256" direction="rtl" text-anchor="middle" fill="#f4f3ff" font-size="17" font-weight="700">بستهٔ رمز‌شده</text>
+    <text x="500" y="276" direction="rtl" text-anchor="middle" fill="#b9c9e6" font-size="12">سربرگ، محتوای رمزشده، تگ</text>
+    <g direction="rtl" text-anchor="start">
+      <text x="940" y="147" font-size="19" font-weight="700" fill="#9ad7ff">فرستنده</text>
+      <text x="320" y="147" font-size="19" font-weight="700" fill="#85e5ce">گیرنده</text>
+      <path d="M679 164H941 M59 164H321 M679 223H941 M59 223H321 M679 282H941 M59 282H321" stroke="#aecbe0" stroke-opacity=".22"/>
+      <g fill="#f2f7ff" font-size="15" font-weight="650">
+        <text x="940" y="192">۱. کلید عمومی را بررسی می‌کند</text>
+        <text x="940" y="251">۲. راز مشترک را می‌سازد</text>
+        <text x="940" y="310">۳. فایل را رمز می‌کند</text>
+        <text x="320" y="192">۱. بسته را دریافت می‌کند</text>
+        <text x="320" y="251">۲. راز را با کلید خصوصی بازمی‌سازد</text>
+        <text x="320" y="310">۳. تگ را بررسی می‌کند</text>
+      </g>
+      <g fill="#b9ccdf" font-size="13">
+        <text x="940" y="211">اثر انگشت کلید گیرنده</text>
+        <text x="940" y="270">X-Wing و در صورت انتخاب، کلید QKD</text>
+        <text x="940" y="329">AES-GCM همراه با تگ اصالت</text>
+        <text x="320" y="211">شناسهٔ کلید QKD در حالت کوانتومی</text>
+        <text x="320" y="270">دریافت همان کلید QKD در حالت کوانتومی</text>
+        <text x="320" y="329">خروجی فقط پس از اعتبارسنجی</text>
+      </g>
+    </g>
+    <rect x="34" y="375" width="932" height="61" rx="12" fill="#241f3f" stroke="#65558f"/>
+    <text x="943" y="400" direction="rtl" text-anchor="start" fill="#e1d3ff" font-size="16" font-weight="700">حالت مجهز به QKD</text>
+    <text x="943" y="422" direction="rtl" text-anchor="start" fill="#d2c8e8" font-size="14">تجهیزات کوانتومی کلید اضافی را به دو سمت می‌رسانند. فقط شناسهٔ کلید در سربرگ فایل نوشته می‌شود.</text>
+  </g>
+</svg>
