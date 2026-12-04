@@ -18,19 +18,25 @@ enum { SALT = 8, KEM = 40, KEM_LEN = 1088, NONCE_LEN = 12,
 typedef struct {
     unsigned char magic[8];
     size_t kem_len;
+    size_t id_len;
     const char *info;
 } envelope_suite;
 
 static const envelope_suite ml_suite = {
-    {'Q','H','C',3,1,0,0,0}, KEM_LEN, "Q-HybridCrypt v3 suite 1 / AEAD key"
+    {'Q','H','C',3,1,0,0,0}, KEM_LEN, 0, "Q-HybridCrypt v3 suite 1 / AEAD key"
 };
 static const envelope_suite hybrid_suite = {
-    {'Q','H','C',3,2,0,0,0}, XWING_CT, "Q-HybridCrypt v3 suite 2 / AEAD key"
+    {'Q','H','C',3,2,0,0,0}, XWING_CT, 0, "Q-HybridCrypt v3 suite 2 / AEAD key"
+};
+static const envelope_suite qkd_suite = {
+    {'Q','H','C',3,3,0,0,0}, XWING_CT, QHC_QKD_ID_SIZE, "Q-HybridCrypt v3 suite 3 / QKD AEAD key"
 };
 static const unsigned char pw_magic[4] = {'Q','P',3,1};
 static const char algorithm[] = "ML-KEM-768";
 _Static_assert(KEM + KEM_LEN + NONCE_LEN + TAG == QHC_OVERHEAD, "incorrect legacy overhead");
 _Static_assert(KEM + XWING_CT + NONCE_LEN + TAG == QHC_HYBRID_OVERHEAD, "incorrect hybrid overhead");
+
+_Static_assert(QHC_HYBRID_OVERHEAD + QHC_QKD_ID_SIZE == QHC_QKD_OVERHEAD, "incorrect QKD overhead");
 
 void qhc_free(void *buf, size_t len) { OPENSSL_clear_free(buf, len); }
 
@@ -41,7 +47,7 @@ qhc_status qhc_keygen(EVP_PKEY **key)
     return *key ? QHC_OK : QHC_CRYPTO;
 }
 
-static int derive(unsigned char key[KEY], unsigned char secret[SECRET],
+static int derive(unsigned char key[KEY], unsigned char *secret, size_t secret_len,
                   const unsigned char *header, const envelope_suite *suite)
 {
     char digest[] = "SHA256";
@@ -49,7 +55,7 @@ static int derive(unsigned char key[KEY], unsigned char secret[SECRET],
     EVP_KDF_CTX *ctx = kdf ? EVP_KDF_CTX_new(kdf) : NULL;
     OSSL_PARAM p[] = {
         OSSL_PARAM_construct_utf8_string(OSSL_KDF_PARAM_DIGEST, digest, 0),
-        OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_KEY, secret, SECRET),
+        OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_KEY, secret, secret_len),
         OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_SALT, (void *)(header + SALT), 32),
         OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_INFO, (void *)suite->info, strlen(suite->info)),
         OSSL_PARAM_construct_end()
@@ -119,21 +125,25 @@ static int args(const void *in, size_t len, const void *aad, size_t aad_len,
 }
 
 static qhc_status seal(const envelope_suite *suite, EVP_PKEY *recipient,
-                       const unsigned char *hybrid_key, const void *input, size_t len,
-                       const void *aad, size_t aad_len, unsigned char **out, size_t *out_len)
+                       const unsigned char *hybrid_key, const void *qkd_key, const void *id,
+                       const void *input, size_t len, const void *aad, size_t aad_len, unsigned char **out, size_t *out_len)
 {
-    unsigned char secret[SECRET] = {0}, key[KEY] = {0};
-    size_t head = KEM + suite->kem_len + NONCE_LEN;
+    unsigned char secret[SECRET + QHC_QKD_KEY_SIZE] = {0}, key[KEY] = {0};
+    size_t head = KEM + suite->kem_len + suite->id_len + NONCE_LEN;
     size_t total = len + head + TAG;
     unsigned char *buf = OPENSSL_malloc(total);
     qhc_status result = QHC_CRYPTO;
     if (!buf) return QHC_MEMORY;
     memcpy(buf, suite->magic, sizeof(suite->magic));
+    if (qkd_key) {
+        memcpy(secret + SECRET, qkd_key, QHC_QKD_KEY_SIZE);
+        memcpy(buf + KEM + suite->kem_len, id, suite->id_len);
+    }
     if (RAND_bytes(buf + SALT, 32) == 1 &&
         RAND_bytes(buf + head - NONCE_LEN, NONCE_LEN) == 1 &&
         (hybrid_key ? qhc_xwing_encap(hybrid_key, buf + KEM, secret)
                     : kem(recipient, buf + KEM, NULL, secret)) &&
-        derive(key, secret, buf, suite) &&
+        derive(key, secret, qkd_key ? sizeof(secret) : SECRET, buf, suite) &&
         aead(1, key, buf, head, input, len, aad, aad_len, buf + head, buf + head + len) == 1) {
         *out = buf;
         *out_len = total;
@@ -147,12 +157,12 @@ static qhc_status seal(const envelope_suite *suite, EVP_PKEY *recipient,
 }
 
 static qhc_status open_envelope(const envelope_suite *suite, EVP_PKEY *recipient,
-                                const unsigned char *hybrid_key, const void *input, size_t len,
-                                const void *aad, size_t aad_len, unsigned char **out, size_t *out_len)
+                                const unsigned char *hybrid_key, const void *qkd_key,
+                                const void *input, size_t len, const void *aad, size_t aad_len, unsigned char **out, size_t *out_len)
 {
-    unsigned char secret[SECRET] = {0}, key[KEY] = {0}, tag[TAG];
+    unsigned char secret[SECRET + QHC_QKD_KEY_SIZE] = {0}, key[KEY] = {0}, tag[TAG];
     const unsigned char *header = input;
-    size_t head = KEM + suite->kem_len + NONCE_LEN;
+    size_t head = KEM + suite->kem_len + suite->id_len + NONCE_LEN;
     size_t overhead = head + TAG;
     unsigned char *buf;
     size_t n, cap;
@@ -167,7 +177,8 @@ static qhc_status open_envelope(const envelope_suite *suite, EVP_PKEY *recipient
     memcpy(tag, header + head + n, TAG);
     if (!(hybrid_key ? qhc_xwing_decap(hybrid_key, header + KEM, secret)
                      : kem(recipient, NULL, header + KEM, secret))) goto done;
-    if (!derive(key, secret, header, suite)) {
+    if (qkd_key) memcpy(secret + SECRET, qkd_key, QHC_QKD_KEY_SIZE);
+    if (!derive(key, secret, qkd_key ? sizeof(secret) : SECRET, header, suite)) {
         result = QHC_CRYPTO;
         goto done;
     }
@@ -191,7 +202,7 @@ qhc_status qhc_seal(EVP_PKEY *recipient, const void *input, size_t len,
     if (!args(input, len, aad, aad_len, out, out_len) ||
         len > QHC_MAX_INPUT || !recipient || !EVP_PKEY_is_a(recipient, algorithm))
         return QHC_INVALID;
-    return seal(&ml_suite, recipient, NULL, input, len, aad, aad_len, out, out_len);
+    return seal(&ml_suite, recipient, NULL, NULL, NULL, input, len, aad, aad_len, out, out_len);
 }
 
 qhc_status qhc_open(EVP_PKEY *recipient, const void *input, size_t len,
@@ -200,7 +211,7 @@ qhc_status qhc_open(EVP_PKEY *recipient, const void *input, size_t len,
     if (!args(input, len, aad, aad_len, out, out_len) ||
         !recipient || !EVP_PKEY_is_a(recipient, algorithm))
         return QHC_INVALID;
-    return open_envelope(&ml_suite, recipient, NULL, input, len, aad, aad_len, out, out_len);
+    return open_envelope(&ml_suite, recipient, NULL, NULL, input, len, aad, aad_len, out, out_len);
 }
 
 qhc_status qhc_hybrid_public(const void *private_key, size_t private_len,
@@ -235,7 +246,7 @@ qhc_status qhc_hybrid_seal(const void *key, size_t key_len,
     if (!args(input, len, aad, aad_len, out, out_len) ||
         !key || key_len != QHC_HYBRID_PUBLIC_SIZE || len > QHC_MAX_INPUT)
         return QHC_INVALID;
-    return seal(&hybrid_suite, NULL, key, input, len, aad, aad_len, out, out_len);
+    return seal(&hybrid_suite, NULL, key, NULL, NULL, input, len, aad, aad_len, out, out_len);
 }
 
 qhc_status qhc_hybrid_open(const void *key, size_t key_len,
@@ -244,7 +255,41 @@ qhc_status qhc_hybrid_open(const void *key, size_t key_len,
 {
     if (!args(input, len, aad, aad_len, out, out_len) || !key || key_len != QHC_HYBRID_PRIVATE_SIZE)
         return QHC_INVALID;
-    return open_envelope(&hybrid_suite, NULL, key, input, len, aad, aad_len, out, out_len);
+    return open_envelope(&hybrid_suite, NULL, key, NULL, input, len, aad, aad_len, out, out_len);
+}
+
+qhc_status qhc_qkd_seal(const void *recipient, size_t recipient_len,
+                       const void *qkd_key, size_t qkd_len, const void *id, size_t id_len,
+                       const void *input, size_t len, const void *aad, size_t aad_len,
+                       unsigned char **out, size_t *out_len)
+{
+    if (!args(input, len, aad, aad_len, out, out_len) ||
+        !recipient || recipient_len != QHC_HYBRID_PUBLIC_SIZE ||
+        !qkd_key || qkd_len != QHC_QKD_KEY_SIZE || !id || id_len != QHC_QKD_ID_SIZE ||
+        len > QHC_MAX_INPUT)
+        return QHC_INVALID;
+    return seal(&qkd_suite, NULL, recipient, qkd_key, id, input, len, aad, aad_len, out, out_len);
+}
+
+qhc_status qhc_qkd_open(const void *recipient, size_t recipient_len,
+                       const void *qkd_key, size_t qkd_len,
+                       const void *input, size_t len, const void *aad, size_t aad_len,
+                       unsigned char **out, size_t *out_len)
+{
+    if (!args(input, len, aad, aad_len, out, out_len) ||
+        !recipient || recipient_len != QHC_HYBRID_PRIVATE_SIZE ||
+        !qkd_key || qkd_len != QHC_QKD_KEY_SIZE)
+        return QHC_INVALID;
+    return open_envelope(&qkd_suite, NULL, recipient, qkd_key, input, len, aad, aad_len, out, out_len);
+}
+
+qhc_status qhc_qkd_id(const void *input, size_t len, void *id, size_t id_len)
+{
+    if (!input || !id || id_len != QHC_QKD_ID_SIZE) return QHC_INVALID;
+    if (len < QHC_QKD_OVERHEAD || len > QHC_MAX_INPUT + QHC_QKD_OVERHEAD ||
+        memcmp(input, qkd_suite.magic, sizeof(qkd_suite.magic))) return QHC_AUTH;
+    memcpy(id, (const unsigned char *)input + KEM + qkd_suite.kem_len, id_len);
+    return QHC_OK;
 }
 
 static int password_kdf(const void *pw, size_t len, const unsigned char *salt,
