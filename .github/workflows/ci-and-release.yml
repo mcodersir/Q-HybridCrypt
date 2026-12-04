@@ -13,12 +13,13 @@ jobs:
     runs-on: ubuntu-latest
     container: debian:13-slim
     steps:
-      - run: apt-get update && apt-get install -y --no-install-recommends build-essential pkg-config libssl-dev git ca-certificates curl unzip python3 golang-go default-jre-headless
+      - run: apt-get update && apt-get install -y --no-install-recommends build-essential pkg-config libssl-dev openssl git ca-certificates curl unzip python3 golang-go default-jre-headless
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
       - run: make -j2 CFLAGS='-O2 -Werror' all test example
       - run: make sanitize
+      - run: python3 tests/test_etsi.py build/qhc
       - name: Test bindings
         shell: bash
         run: |
@@ -60,7 +61,7 @@ jobs:
           license=$(pacman -Ql mingw-w64-ucrt-x86_64-openssl | awk '$2 ~ /\/LICENSE(\.txt)?$/ && !seen++ {print $2}')
           test -f "$license"
           cp "$license" windows-package/OpenSSL-LICENSE.txt
-          cp -r include docs README.md LICENSE windows-package/
+          cp -r include docs tools README.md LICENSE windows-package/
       - name: Verify the portable package from PowerShell
         shell: pwsh
         run: ./tests/test_windows.ps1 -Qhc ./windows-package/qhc.exe
@@ -81,10 +82,14 @@ jobs:
       group: qhc-release
       cancel-in-progress: false
     steps:
-      - run: apt-get update && apt-get install -y --no-install-recommends build-essential pkg-config libssl-dev git ca-certificates gh
+      - run: apt-get update && apt-get install -y --no-install-recommends build-essential pkg-config libssl-dev git ca-certificates gh zip unzip
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: q-hybridcrypt-windows-x86_64
+          path: windows-package
       - name: Build and publish verified archives
         env:
           GH_TOKEN: ${{ github.token }}
@@ -97,8 +102,8 @@ jobs:
             [[ "$version" == "$GITHUB_REF_NAME" ]]
             target=(--verify-tag)
           else
-            # This main-branch rule authorizes initial publication of v3.1.0.
-            [[ "$version" == v3.1.0 ]] || exit 0
+            # This main-branch rule authorizes initial publication of v3.3.0.
+            [[ "$version" == v3.3.0 ]] || exit 0
             tag_ref=$(git ls-remote --refs --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "refs/tags/$version")
             if [[ -z "$tag_ref" ]]; then
               target=(--target "$GITHUB_SHA")
@@ -116,11 +121,15 @@ jobs:
           root="$stage/$name"
           mkdir -p "$root/build"
           cp build/qhc build/libqhybridcrypt.a build/libqhybridcrypt.so "$root/build/"
-          cp -r include examples bindings docs README.md LICENSE "$root/"
+          cp -r include examples bindings docs tools README.md LICENSE "$root/"
           "$root/build/qhc" --version
           tar -C "$stage" -czf "$name-linux-x86_64.tar.gz" "$name"
           git -c safe.directory="$GITHUB_WORKSPACE" -C "$GITHUB_WORKSPACE" archive --prefix="$name/" --format=tar.gz -o "$name-source.tar.gz" HEAD
-          sha256sum "$name-linux-x86_64.tar.gz" "$name-source.tar.gz" > SHA256SUMS.txt
+          test -s windows-package/qhc.exe
+          test -s windows-package/qhybridcrypt.dll
+          windows_zip="$PWD/$name-windows-x86_64.zip"
+          (cd windows-package && zip -qr "$windows_zip" .)
+          sha256sum "$name-windows-x86_64.zip" "$name-linux-x86_64.tar.gz" "$name-source.tar.gz" > SHA256SUMS.txt
           gh release create "$version" --repo "$GITHUB_REPOSITORY" "${target[@]}" \
             --title "Q-HybridCrypt $version" --notes-file docs/RELEASE.md \
-            "$name-linux-x86_64.tar.gz" "$name-source.tar.gz" SHA256SUMS.txt
+            "$name-windows-x86_64.zip" "$name-linux-x86_64.tar.gz" "$name-source.tar.gz" SHA256SUMS.txt

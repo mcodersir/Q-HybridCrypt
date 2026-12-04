@@ -68,4 +68,3 @@ int qhc_file_save(const char *dest, const void *buf, size_t len)
     free(tmp);
     return ok;
 }
-

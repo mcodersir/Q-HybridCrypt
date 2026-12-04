@@ -11,5 +11,8 @@
         qhc_hybrid_public;
         qhc_hybrid_seal;
         qhc_hybrid_open;
+        qhc_qkd_seal;
+        qhc_qkd_open;
+        qhc_qkd_id;
     local: *;
 };
