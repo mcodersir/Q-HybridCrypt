@@ -12,7 +12,7 @@ OBJECTS = $(BUILD)/qhybridcrypt.o $(BUILD)/xwing.o
 SHARED = $(BUILD)/libqhybridcrypt.so
 CLI = $(BUILD)/qhc
 
-.PHONY: all check-deps test test-bindings sanitize bench example install clean
+.PHONY: all check-deps test test-bindings sanitize bench bench-compare example install clean
 all: $(LIB) $(SHARED) $(CLI)
 
 check-deps:
@@ -42,6 +42,12 @@ $(BUILD)/test_xwing: tests/test_xwing.c src/xwing.h $(LIB)
 $(BUILD)/bench: tests/bench.c $(LIB)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) "$<" "$(LIB)" $(CRYPTO_LIBS) $(LDLIBS) -o "$@"
 
+$(BUILD)/bench-compare: tests/bench.c $(LIB)
+	$(PKG_CONFIG) --exists libsodium
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) -DBENCH_SODIUM \
+		$$($(PKG_CONFIG) --cflags libsodium) "$<" "$(LIB)" $(CRYPTO_LIBS) \
+		$$($(PKG_CONFIG) --libs libsodium) $(LDLIBS) -o "$@"
+
 $(BUILD)/example: examples/basic.c $(LIB)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) $(LDFLAGS) "$<" "$(LIB)" $(CRYPTO_LIBS) $(LDLIBS) -o "$@"
 
@@ -58,6 +64,9 @@ sanitize:
 
 bench: $(BUILD)/bench
 	"$(BUILD)/bench"
+
+bench-compare: $(BUILD)/bench-compare
+	"$(BUILD)/bench-compare"
 
 example: $(BUILD)/example
 	"$(BUILD)/example"

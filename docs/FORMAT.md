@@ -1,4 +1,4 @@
-# v3 wire format and security model
+# QHC wire format and security model
 
 QHC suite 1 is a project-specific envelope. It is not a standard HPKE wire format. There is no implicit downgrade or fallback to v2.
 
