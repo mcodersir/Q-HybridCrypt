@@ -32,7 +32,7 @@ qhc_open() { "$qhc" hybrid-decrypt "$d/qhc-private" "$d/qhc-box" "$1"; }
 age_seal() { "$age" -r "$recipient" -o "$1" "$d/msg"; }
 age_open() { "$age" -d -i "$d/age-private" -o "$1" "$d/age-box"; }
 printf '%s\n' 'implementation,payload_bytes,samples,seal_ms,open_ms,overhead_bytes'
-for bytes in 1024 1048576; do
+for bytes in ${PAYLOADS:-1024 1048576}; do
     truncate -s "$bytes" "$d/msg"
     for impl in qhc age; do
         "${impl}_seal" "$d/$impl-box"

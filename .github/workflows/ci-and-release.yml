@@ -32,9 +32,43 @@ jobs:
           unzip -q "$deps/kotlin.zip" -d "$deps"
           KOTLINC="$deps/kotlinc/bin/kotlinc" JNA_JAR="$deps/jna.jar" make test-bindings
 
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@66cd2cce69caa17b53920067426061ca1de3a884
+        with:
+          msystem: UCRT64
+          update: true
+          install: make mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-openssl
+      - name: Build and test Windows executables
+        shell: msys2 {0}
+        run: make -j2 OS=Windows_NT CC=gcc CFLAGS='-O2 -Werror' all test example bench
+      - name: Assemble portable Windows package
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          mkdir windows-package
+          cp build/qhc.exe build/qhybridcrypt.dll build/libqhybridcrypt.dll.a build/libqhybridcrypt.a windows-package/
+          cp /ucrt64/bin/libcrypto-*-x64.dll windows-package/
+          license=$(pacman -Ql mingw-w64-ucrt-x86_64-openssl | awk '$2 ~ /\/LICENSE(\.txt)?$/ && !seen++ {print $2}')
+          test -f "$license"
+          cp "$license" windows-package/OpenSSL-LICENSE.txt
+          cp -r include docs README.md LICENSE windows-package/
+      - name: Verify the portable package from PowerShell
+        shell: pwsh
+        run: ./tests/test_windows.ps1 -Qhc ./windows-package/qhc.exe
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: q-hybridcrypt-windows-x86_64
+          path: windows-package
+          if-no-files-found: error
+
   release:
     if: github.event_name == 'push' && (github.ref_type == 'tag' || github.ref == 'refs/heads/main')
-    needs: test
+    needs: [test, windows]
     runs-on: ubuntu-latest
     container: debian:13-slim
     permissions:
