@@ -2,6 +2,7 @@
 #include "qhybridcrypt.h"
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
+#include <openssl/rand.h>
 #ifdef BENCH_SODIUM
 #include <sodium.h>
 #endif
@@ -39,6 +40,24 @@ static int hybrid_open(const void *sk, const unsigned char *in, size_t n, unsign
     return qhc_hybrid_open(sk, QHC_HYBRID_PRIVATE_SIZE, in, n, NULL, 0, out, len) == QHC_OK;
 }
 
+typedef struct {
+    unsigned char priv[QHC_HYBRID_PRIVATE_SIZE], pub[QHC_HYBRID_PUBLIC_SIZE];
+    unsigned char qkd[QHC_QKD_KEY_SIZE], id[QHC_QKD_ID_SIZE];
+} qkd_keys;
+
+static int qkd_seal(const void *key, const unsigned char *in, size_t n, unsigned char **out, size_t *len)
+{
+    const qkd_keys *k = key;
+    return qhc_qkd_seal(k->pub, sizeof(k->pub), k->qkd, sizeof(k->qkd),
+                        k->id, sizeof(k->id), in, n, NULL, 0, out, len) == QHC_OK;
+}
+static int qkd_open(const void *key, const unsigned char *in, size_t n, unsigned char **out, size_t *len)
+{
+    const qkd_keys *k = key;
+    return qhc_qkd_open(k->priv, sizeof(k->priv), k->qkd, sizeof(k->qkd),
+                        in, n, NULL, 0, out, len) == QHC_OK;
+}
+
 #ifdef BENCH_SODIUM
 typedef struct {
     unsigned char pk[crypto_box_PUBLICKEYBYTES], sk[crypto_box_SECRETKEYBYTES];
@@ -74,7 +93,7 @@ static double now(void)
 #endif
 }
 
-static int run(const mode *m, size_t n, size_t count)
+static int run(const mode *m, size_t n, size_t count, int raw)
 {
     const size_t warmup = 20;
     unsigned char *data = malloc(n);
@@ -100,43 +119,56 @@ static int run(const mode *m, size_t n, size_t count)
         }
         overhead = cn - n;
         if (i >= warmup) {
+            if (raw)
+                printf("%s,%zu,%zu,%.3f,%.3f,%zu\n", m->name, n, i - warmup + 1,
+                       1e6 * (b - a), 1e6 * (d - b), overhead);
             seal_s += b - a;
             open_s += d - b;
         }
     }
     free(data);
-    printf("%s,%zu,%zu,%.2f,%.2f,%zu\n", m->name, n, count,
-           1e6 * seal_s / (double)count, 1e6 * open_s / (double)count, overhead);
+    if (!raw)
+        printf("%s,%zu,%zu,%.2f,%.2f,%zu\n", m->name, n, count,
+               1e6 * seal_s / (double)count, 1e6 * open_s / (double)count, overhead);
     return 0;
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    int raw = argc == 2 && !strcmp(argv[1], "--raw");
+    if (argc != 1 && !raw) {
+        fputs("usage: bench [--raw]\n", stderr);
+        return 2;
+    }
     EVP_PKEY *key = NULL;
-    unsigned char priv[QHC_HYBRID_PRIVATE_SIZE], pub[QHC_HYBRID_PUBLIC_SIZE];
+    qkd_keys k = {0};
 #ifdef BENCH_SODIUM
     sodium_keys keys;
     if (sodium_init() < 0 || crypto_box_keypair(keys.pk, keys.sk) != 0) return 1;
     fprintf(stderr, "libsodium %s\n", sodium_version_string());
 #endif
     if (qhc_keygen(&key) != QHC_OK) return 1;
-    if (qhc_hybrid_keygen(priv, sizeof(priv), pub, sizeof(pub)) != QHC_OK) {
+    if (qhc_hybrid_keygen(k.priv, sizeof(k.priv), k.pub, sizeof(k.pub)) != QHC_OK ||
+        RAND_priv_bytes(k.qkd, sizeof(k.qkd)) != 1) {
+        OPENSSL_cleanse(&k, sizeof(k));
         EVP_PKEY_free(key);
         return 1;
     }
     const mode modes[] = {
-        {"QHC X-Wing", hybrid_seal, hybrid_open, pub, priv},
+        {"QHC X-Wing", hybrid_seal, hybrid_open, k.pub, k.priv},
+        {"QHC X-Wing + preloaded key", qkd_seal, qkd_open, &k, &k},
         {"QHC ML-KEM-768", ml_seal, ml_open, key, key},
 #ifdef BENCH_SODIUM
         {"libsodium sealed box", sodium_seal, sodium_open, &keys, &keys},
 #endif
     };
-    puts("implementation,payload_bytes,samples,seal_us,open_us,overhead_bytes");
+    puts(raw ? "implementation,payload_bytes,sample,seal_us,open_us,overhead_bytes"
+             : "implementation,payload_bytes,samples,seal_us,open_us,overhead_bytes");
     int result = 0;
     for (size_t i = 0; i < sizeof(modes) / sizeof(*modes) && !result; ++i) {
-        result = run(&modes[i], 1024, 1000) || run(&modes[i], 1048576, 100);
+        result = run(&modes[i], 1024, 1000, raw) || run(&modes[i], 1048576, 100, raw);
     }
-    OPENSSL_cleanse(priv, sizeof(priv));
+    OPENSSL_cleanse(&k, sizeof(k));
 #ifdef BENCH_SODIUM
     sodium_memzero(keys.sk, sizeof(keys.sk));
 #endif
