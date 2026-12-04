@@ -1,62 +1,60 @@
-# Q-HybridCrypt 3.1
+# Q-HybridCrypt
 
-[فارسی](docs/README_FA.md) · [Format and security model](docs/FORMAT.md) · [Language bindings](docs/BINDINGS.md) · [Migration](docs/MIGRATION.md) · [Measurements](docs/PERFORMANCE.md) · [Downloads](https://github.com/mcodersir/Q-HybridCrypt/releases)
+**Recipient-key encryption for files and byte buffers, with a native C11 core.**
 
-Q-HybridCrypt is a C11 library and command-line tool for encrypting files or byte buffers to a recipient's public key. The sender needs the recipient's verified public key. The recipient decrypts with their private key. Typical uses include sharing documents or encrypting small application records without a shared password.
+[فارسی](docs/README_FA.md) · [Architecture](docs/ARCHITECTURE.md) · [Security and FIPS](docs/SECURITY.md) · [Wire format](docs/FORMAT.md) · [Language bindings](docs/BINDINGS.md) · [Benchmarks](docs/PERFORMANCE.md) · [Downloads](https://github.com/mcodersir/Q-HybridCrypt/releases)
 
-The 3.x series replaces the 2.x Python core. Version 3.1 adds a classical/post-quantum suite and exposes it through a shared library used by Python, Go and Kotlin/JVM.
+Q-HybridCrypt lets Alice encrypt a document or application record to Bob's verified public key. Bob opens it with his private key. The same binary format works in the Linux CLI, from C, and through the Python, Go and Kotlin/JVM bindings. Use it where a payload fits in memory and each encrypted object has one recipient.
 
-| Layer | Suite 2 |
-|---|---|
-| Hybrid key encapsulation | X-Wing as specified in IETF draft -11, combining NIST ML-KEM-768 and X25519 |
-| Envelope key | HKDF-SHA-256 |
-| Authenticated encryption | AES-256-GCM |
+The default documented workflow uses X-Wing, which combines **ML-KEM-768** and **X25519**. HKDF-SHA-256 derives the payload key, and AES-256-GCM encrypts the data and verifies its integrity. OpenSSL supplies the primitives. [Why post-quantum and hybrid?](docs/SECURITY.md)
 
-The C core uses OpenSSL for the cryptographic primitives and implements the X-Wing composition and QHC framing. The QHC envelope is project-specific.
+## Encrypt a document
 
-## Build and use
-
-On Linux, install a C11 compiler, Make, pkg-config and OpenSSL 3.5+ development files. The OpenSSL default provider must be available. The release workflow packages the Linux x86-64 CLI and libraries.
+Build on Linux with a C11 compiler, Make, pkg-config and OpenSSL 3.5+ development files. The prebuilt archive includes a Linux x86-64 binary and libraries.
 
 ```sh
 # Debian 13
 sudo apt install build-essential pkg-config libssl-dev
 make
 make test
-make example
-make bench
 
+# Recipient generates the key pair and shares public.xpk.
 build/qhc hybrid-keygen private.xsk public.xpk
+sha256sum public.xpk
+
+# Sender verifies the fingerprint through a trusted channel, then seals.
 printf 'My note\n' > note.txt
 build/qhc hybrid-encrypt public.xpk note.txt note.qhc
+
+# Recipient opens the envelope.
 build/qhc hybrid-decrypt private.xsk note.qhc recovered.txt
 cmp note.txt recovered.txt
 ```
 
-Transfer the public key freely after verifying its fingerprint over an authenticated channel using `sha256sum public.xpk`. Protect and back up the 32-byte private seed. The CLI creates it with mode 0600. It is stored unencrypted. `hybrid-public` can recover the public key from the seed. CLI output files are created without overwriting existing paths.
+The optional last argument supplies an associated-data file, such as a record ID. Both sides supply identical bytes. The message limit is 64 MiB and the AAD limit is 64 KiB. See [key handling, usage boundaries and common errors](docs/ARCHITECTURE.md#operational-checklist).
 
-An optional final file argument supplies external associated data (AAD). Both sides supply exactly the same bytes. Messages are limited to 64 MiB and AAD to 64 KiB.
+## Where the implementation lives
 
-## Integrate
+| Path | Responsibility |
+|---|---|
+| [src/qhybridcrypt.c](src/qhybridcrypt.c) | Envelope validation, HKDF, AES-GCM, C API and Argon2id |
+| [src/xwing.c](src/xwing.c) | X-Wing composition through OpenSSL |
+| [src/cli.c](src/cli.c) | Linux command dispatch, bounded input and safe output publication |
+| [include/qhybridcrypt.h](include/qhybridcrypt.h) | Public C ABI and buffer ownership |
+| [bindings/](bindings/) | Native adapters for Python, Go and Kotlin/JVM |
 
-`make` builds `build/libqhybridcrypt.a` and `build/libqhybridcrypt.so`. See [the C header](include/qhybridcrypt.h), [C example](examples/basic.c) and [Python, Go and Kotlin/JVM guide](docs/BINDINGS.md). The suite 2 ABI uses byte buffers. Native output belongs to the caller and must be released with `qhc_free`.
+`make` builds `libqhybridcrypt.a`, `libqhybridcrypt.so` and `qhc`. Python applications call the compiled library through `ctypes`. The core and CLI build and run without a Python runtime.
 
 ## FAQ
 
-**Do I need a quantum computer?** The library runs on ordinary hardware. ML-KEM is designed to resist known classical and quantum attacks. X25519 adds a classical component.
-
-**What does hybrid mean here?** Suite 2 combines ML-KEM-768 and X25519 to derive a shared secret. It then uses symmetric authenticated encryption for the payload. Suite 1 from 3.0 uses ML-KEM-768 as its sole KEM.
-
-**Does a valid file identify the sender?** Anyone with your public key can produce a valid file. Use a separate authenticated channel or signature if sender identity matters.
-
-**Can I open earlier files?** Use the original `keygen`, `encrypt`, and `decrypt` CLI commands and C API for 3.0 PEM keys and suite 1 envelopes. For 2.x, decrypt with the original v2 tools before re-encrypting with 3.1. See the [migration guide](docs/MIGRATION.md).
-
-**What if the private seed is lost or stolen?** If the seed and backups are lost, recovery is unavailable. A stolen seed lets an attacker decrypt previously collected envelopes addressed to that key.
-
-**What happens if a file is changed?** The authentication check fails and the CLI creates no output. External AAD also has to match. Ciphertexts reveal the exact plaintext length and can be replayed unless the application prevents it.
-
-**Is the library independently audited or FIPS validated?** Independent audit and product certification are still outstanding. The test suite checks the published X-Wing vectors, tampering, malformed input and interoperability. See the [security model](docs/FORMAT.md) before choosing where to deploy it.
-
-**Can I hash application passwords?** The existing C API exposes Argon2id for password records. File encryption uses recipient keys.
+| Question | Answer |
+|---|---|
+| Why “quantum”? | The public-key layer is designed to address attackers who record data today and may gain a capable quantum computer later. It runs on ordinary hardware. |
+| Does opening a file verify who sent it? | Successful authentication checks the envelope and AAD. Anyone with the recipient's public key can create a valid envelope. |
+| What if a key is lost? | A recipient who loses the private seed and its backups loses access. Someone who steals the seed can open previously captured envelopes to that key. |
+| How can I recover the public key? | Run `build/qhc hybrid-public private.xsk public.xpk` with a fresh output path. |
+| What about old files? | The original PEM-based `encrypt` and `decrypt` commands handle suite 1. See [migration](docs/MIGRATION.md) for v2. |
+| Is the project FIPS validated? | FIPS 203 specifies ML-KEM. Q-HybridCrypt lacks a FIPS 140-3 validation and an independent audit. See the [security model](docs/SECURITY.md). |
+| Can I use it as an encrypted disk, backup format, or messenger? | The current API is an in-memory, single-recipient envelope. Storage layout, large-file streaming, replay prevention and sender identity belong to the surrounding application. |
 
 MIT licensed. Report vulnerabilities privately to the maintainers.
