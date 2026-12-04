@@ -1,8 +1,8 @@
-# Native bindings
+# اتصال برنامه‌ها به هستهٔ C
 
-Use QHC suite 2 with raw 32-byte private seeds, 1216-byte public keys, and binary envelopes. Each binding calls the same C shared library. Inputs and AAD are binary-safe. The C library authenticates the envelope before publishing plaintext. Each binding copies returned bytes and releases the native buffer. Language-managed copies of private seeds and plaintext remain the caller's responsibility.
+همهٔ مسیرها از بافر بایت برای پیام، کلید و AAD استفاده می‌کنند. هسته ابتدا اصالت را بررسی می‌کند و سپس بافر متن آشکار را برمی‌گرداند. آداپتورها بافر خروجی را کپی و حافظهٔ سمت C را آزاد می‌کنند. نگه‌داری و پاک‌کردن نسخه‌های کپی‌شدهٔ کلید و متن در زبان میزبان با برنامه است.
 
-On Linux, build the shared library with `make`. For the prebuilt archive, the library is in `build/`. OpenSSL 3.5+ must be available at runtime.
+ساخت لینوکس `build/libqhybridcrypt.so` و ساخت ویندوز `build/qhybridcrypt.dll` و کتابخانهٔ import تولید می‌کند. OpenSSL 3.5 یا بالاتر در زمان اجرا لازم است. تست خودکار آداپتورهای Python، Go و Kotlin/JVM در لینوکس اجرا می‌شود.
 
 ## C11
 
@@ -10,11 +10,11 @@ On Linux, build the shared library with `make`. For the prebuilt archive, the li
 make example
 ```
 
-Use `qhc_hybrid_keygen`, `qhc_hybrid_seal`, `qhc_hybrid_open` and `qhc_free` from [the public header](../include/qhybridcrypt.h). The [example](../examples/basic.c) erases the caller-owned seed after use.
+توابع `qhc_hybrid_keygen`، `qhc_hybrid_seal`، `qhc_hybrid_open` و `qhc_free` در [هدر عمومی](../include/qhybridcrypt.h) تعریف شده‌اند. [مثال C](../examples/basic.c) بذر کلید خصوصی متعلق به فراخوان را بعد از استفاده پاک می‌کند.
 
 ## Python
 
-Python 3 uses `ctypes` from the standard library. Run from the repository root or the extracted prebuilt package.
+Python 3 از `ctypes` کتابخانهٔ استاندارد استفاده می‌کند. نمونه را از ریشهٔ مخزن یا پوشهٔ بستهٔ لینوکس اجرا کن.
 
 ```sh
 export PYTHONPATH="$PWD/bindings/python"
@@ -29,17 +29,17 @@ PY
 
 ## Go
 
-The Go module uses cgo. On Linux, use Go 1.20+, a C compiler and the native headers. The linker configuration looks for the library in the distribution's `build/` directory. Add that directory to the dynamic loader's search path, or install the shared library into a configured system directory. Import the package from the checked-out module using a local Go module replacement if developing in a separate module.
+ماژول Go از cgo استفاده می‌کند. در لینوکس، Go 1.20 یا بالاتر، کامپایلر C و هدرهای بومی لازم‌اند. پیونددهنده کتابخانه را در `build/` می‌جوید. آن مسیر را به مسیر بارگذار پویا اضافه کن یا کتابخانه را در مسیر سیستمی نصب کن. از یک ماژول جداگانه می‌توانی ماژول محلی را با دستور `replace` در `go.mod` معرفی کنی.
 
 ```go
 import qhc "github.com/mcodersir/Q-HybridCrypt/bindings/go"
 ```
 
-`qhc.Keygen()` returns `(private, public, error)`. Call `qhc.Seal(public, message, aad)` and `qhc.Open(private, envelope, aad)`. Handle errors before using returned bytes.
+`qhc.Keygen()` کلید خصوصی، کلید عمومی و خطا را برمی‌گرداند. برای رمزگذاری و رمزگشایی به‌ترتیب `qhc.Seal(public, message, aad)` و `qhc.Open(private, envelope, aad)` را صدا بزن و قبل از استفاده از خروجی خطا را بررسی کن.
 
 ## Kotlin/JVM
 
-Use 64-bit Linux, a JVM, a Kotlin compiler and JNA 5.17.0. Compile [HybridCrypt.kt](../bindings/kotlin/HybridCrypt.kt) into your project with the JNA JAR on the compile and runtime classpaths.
+نمونه روی لینوکس ۶۴ بیتی به JVM، کامپایلر Kotlin و JNA 5.17.0 نیاز دارد. فایل [HybridCrypt.kt](../bindings/kotlin/HybridCrypt.kt) را همراه پروژه کامپایل و JAR مربوط به JNA را در classpath ساخت و اجرا وارد کن.
 
 ```kotlin
 import qhybridcrypt.HybridCrypt
@@ -52,10 +52,10 @@ check(qhc.open(keys.privateKey, box, aad).decodeToString() == "hello")
 keys.privateKey.fill(0)
 ```
 
-## Interoperability test
+## آزمون تبادل بین زبان‌ها
 
 ```sh
 JNA_JAR=/absolute/path/to/jna.jar make test-bindings
 ```
 
-The test uses Python, Go, Kotlin and Java executables on PATH. Override the Go and Kotlin executables with `GO` and `KOTLINC` if needed. The test passes a binary fixture from the C CLI through Python, Go and Kotlin/JVM back to the CLI. Android, Windows and macOS binaries are outside this release's tested support.
+مسیر اجرایی Python، Go، Kotlin و Java باید در PATH باشد. با `GO` و `KOTLINC` می‌توان مسیر کامپایلرها را تعیین کرد. آزمون یک نمونهٔ باینری را از خط فرمان C به Python، سپس Go و Kotlin/JVM می‌رساند و در پایان آن را با CLI باز می‌کند.

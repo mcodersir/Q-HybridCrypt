@@ -42,16 +42,20 @@ jobs:
         with:
           msystem: UCRT64
           update: true
-          install: make mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-openssl
+          install: make diffutils mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-pkgconf mingw-w64-ucrt-x86_64-openssl
       - name: Build and test Windows executables
         shell: msys2 {0}
-        run: make -j2 OS=Windows_NT CC=gcc CFLAGS='-O2 -Werror' all test example bench
+        run: |
+          set -euo pipefail
+          make -j2 OS=Windows_NT CC=gcc CFLAGS='-O2 -Werror' all test example bench
+          gcc -Iinclude examples/basic.c build/libqhybridcrypt.dll.a -lcrypto -o build/example-dll.exe
+          build/example-dll.exe
       - name: Assemble portable Windows package
         shell: msys2 {0}
         run: |
           set -euo pipefail
           mkdir windows-package
-          cp build/qhc.exe build/qhybridcrypt.dll build/libqhybridcrypt.dll.a build/libqhybridcrypt.a windows-package/
+          cp build/qhc.exe build/bench.exe tests/test_windows.ps1 build/qhybridcrypt.dll build/libqhybridcrypt.dll.a build/libqhybridcrypt.a windows-package/
           cp /ucrt64/bin/libcrypto-*-x64.dll windows-package/
           license=$(pacman -Ql mingw-w64-ucrt-x86_64-openssl | awk '$2 ~ /\/LICENSE(\.txt)?$/ && !seen++ {print $2}')
           test -f "$license"

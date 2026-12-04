@@ -1,60 +1,108 @@
 # Q-HybridCrypt
 
-**Recipient-key encryption for files and byte buffers, with a native C11 core.**
+**رمزگذاری فایل و داده برای یک گیرنده با کلید عمومی | هستهٔ C11**
 
-[فارسی](docs/README_FA.md) · [Architecture](docs/ARCHITECTURE.md) · [Security and FIPS](docs/SECURITY.md) · [Wire format](docs/FORMAT.md) · [Language bindings](docs/BINDINGS.md) · [Benchmarks](docs/PERFORMANCE.md) · [Downloads](https://github.com/mcodersir/Q-HybridCrypt/releases)
+[شروع در ویندوز](docs/WINDOWS.md) · [معماری](docs/ARCHITECTURE_FA.md) · [امنیت و FIPS](docs/SECURITY_FA.md) · [قالب باینری](docs/FORMAT.md) · [اتصال به زبان‌ها](docs/BINDINGS.md) · [بنچمارک](docs/PERFORMANCE_FA.md)
 
-Q-HybridCrypt lets Alice encrypt a document or application record to Bob's verified public key. Bob opens it with his private key. The same binary format works in the Linux CLI, from C, and through the Python, Go and Kotlin/JVM bindings. Use it where a payload fits in memory and each encrypted object has one recipient.
+فرض کن می‌خواهی یک گزارش محرمانه برای همکارت بفرستی. همکارت کلید عمومی‌اش را به تو می‌دهد و اثر انگشت آن را از یک مسیر مورد اعتماد تأیید می‌کنید. تو فایل را با کلید عمومی او رمز می‌کنی. همکارت با کلید خصوصی خودش فایل را باز می‌کند. لازم نیست قبل از ارسال یک گذرواژهٔ مشترک بین شما ردوبدل شود.
 
-The default documented workflow uses X-Wing, which combines **ML-KEM-768** and **X25519**. HKDF-SHA-256 derives the payload key, and AES-256-GCM encrypts the data and verifies its integrity. OpenSSL supplies the primitives. [Why post-quantum and hybrid?](docs/SECURITY.md)
+این ابزار برای **فایل‌ها و رکوردهای باینری یک‌گیرنده تا ۶۴ مِبی‌بایت** طراحی شده است. برنامه‌نویس می‌تواند هسته را داخل برنامه‌اش فراخوانی کند، داده‌ای مثل شناسهٔ رکورد را به اصالت فایل گره بزند و همان فایل را در ویندوز و لینوکس باز کند.
 
-## Encrypt a document
+## یک فایل چطور رمز و باز می‌شود؟
 
-Build on Linux with a C11 compiler, Make, pkg-config and OpenSSL 3.5+ development files. The prebuilt archive includes a Linux x86-64 binary and libraries.
+```mermaid
+flowchart TD
+    GEN["گیرنده جفت کلید می‌سازد"] --> VERIFY["فرستنده اثر انگشت کلید عمومی را بررسی می‌کند"]
+    VERIFY --> SEAL["فرستنده فایل را با X-Wing و AES-GCM رمز می‌کند"]
+    SEAL --> SEND["فایل رمز‌شده منتقل می‌شود"]
+    SEND --> OPEN["گیرنده با کلید خصوصی و AAD فایل را بررسی می‌کند"]
+    OPEN -->|تگ درست| OK["متن آشکار تحویل داده می‌شود"]
+    OPEN -->|تگ نادرست| ERR["عملیات با خطا تمام می‌شود"]
+```
+
+X-Wing از دو سازوکار **ML-KEM-768** و **X25519** یک راز مشترک می‌سازد. **HKDF-SHA-256** از آن راز کلید AES را مشتق می‌کند. **AES-256-GCM** محتوای فایل را رمز می‌کند و موقع بازکردن فایل بررسی می‌کند داده یا سربرگ تغییر کرده است یا نه.
+
+![چیدمان سربرگ و دادهٔ فایل رمز‌شده](docs/assets/envelope.svg)
+
+## امتحان عملی
+
+### ویندوز
+
+بستهٔ `q-hybridcrypt-windows-x86_64` را از بخش **Artifacts** یک اجرای موفق [GitHub Actions](https://github.com/mcodersir/Q-HybridCrypt/actions/workflows/ci-and-release.yml?query=branch%3Amain) دانلود و کامل استخراج کن. سپس PowerShell را در پوشهٔ بسته باز کن. [راهنمای اجرا و ساخت از سورس](docs/WINDOWS.md)
+
+```powershell
+.\qhc.exe --version
+.\qhc.exe hybrid-keygen private.xsk public.xpk
+Get-FileHash .\public.xpk -Algorithm SHA256
+'نمونهٔ محرمانه' | Set-Content -Encoding utf8 .\note.txt
+.\qhc.exe hybrid-encrypt public.xpk note.txt note.qhc
+.\qhc.exe hybrid-decrypt private.xsk note.qhc recovered.txt
+Get-FileHash .\note.txt, .\recovered.txt -Algorithm SHA256
+```
+
+هش فایل ورودی و بازیابی‌شده باید یکسان باشد. نام‌های فارسی و مسیرهای دارای فاصله در ویندوز در آزمون PowerShell پوشش داده می‌شوند. فایل DLL همراه بسته را کنار EXE نگه دار.
+
+### لینوکس
 
 ```sh
 # Debian 13
 sudo apt install build-essential pkg-config libssl-dev
-make
-make test
-
-# Recipient generates the key pair and shares public.xpk.
+make all test
 build/qhc hybrid-keygen private.xsk public.xpk
 sha256sum public.xpk
-
-# Sender verifies the fingerprint through a trusted channel, then seals.
 printf 'My note\n' > note.txt
 build/qhc hybrid-encrypt public.xpk note.txt note.qhc
-
-# Recipient opens the envelope.
 build/qhc hybrid-decrypt private.xsk note.qhc recovered.txt
 cmp note.txt recovered.txt
 ```
 
-The optional last argument supplies an associated-data file, such as a record ID. Both sides supply identical bytes. The message limit is 64 MiB and the AAD limit is 64 KiB. See [key handling, usage boundaries and common errors](docs/ARCHITECTURE.md#operational-checklist).
+در استفادهٔ واقعی، گیرنده کلیدها را می‌سازد. فرستنده فقط کلید عمومی را دریافت و اثر انگشت آن را بررسی می‌کند. `private.xsk` یک بذر محرمانهٔ ۳۲ بایتی بدون گذرواژه است. آن را روی فضای محافظت‌شده نگه دار و از آن پشتیبان بگیر.
 
-## Where the implementation lives
+## این اصطلاحات یعنی چه؟
 
-| Path | Responsibility |
+| اصطلاح | به زبان ساده |
 |---|---|
-| [src/qhybridcrypt.c](src/qhybridcrypt.c) | Envelope validation, HKDF, AES-GCM, C API and Argon2id |
-| [src/xwing.c](src/xwing.c) | X-Wing composition through OpenSSL |
-| [src/cli.c](src/cli.c) | Linux command dispatch, bounded input and safe output publication |
-| [include/qhybridcrypt.h](include/qhybridcrypt.h) | Public C ABI and buffer ownership |
-| [bindings/](bindings/) | Native adapters for Python, Go and Kotlin/JVM |
+| کلید عمومی و خصوصی | عمومی را می‌توان برای فرستنده فرستاد. خصوصی فقط پیش گیرنده می‌ماند و برای بازکردن فایل استفاده می‌شود. |
+| اثر انگشت SHA-256 | خلاصهٔ قابل مقایسهٔ کل فایل کلید عمومی. هر دو طرف آن را از یک مسیر مطمئن تطبیق می‌دهند. |
+| KEM | سازوکاری که به فرستنده و گیرنده امکان می‌دهد با استفاده از کلید گیرنده به یک راز مشترک برسند. |
+| پساکوانتومی | الگوریتم برای مقاومت در برابر حملات کوانتومی شناخته‌شده طراحی شده و روی رایانهٔ معمولی اجرا می‌شود. |
+| X-Wing | ترکیب یک KEM پساکوانتومی مبتنی بر ML-KEM-768 با X25519 کلاسیک. |
+| HKDF، نمک و nonce | HKDF کلید قابل استفاده می‌سازد. نمک ورودی مشتق‌سازی است و nonce مقدار مورد استفادهٔ AES-GCM برای هر پیام است. هر دو در سربرگ ذخیره می‌شوند. |
+| AES-GCM و تگ | AES-GCM محتوا را رمز می‌کند و یک تگ اصالت می‌سازد. گیرنده قبل از دریافت متن آشکار، تگ را بررسی می‌کند. |
+| AAD یا دادهٔ همراه | اطلاعات بیرونی مثل شناسهٔ پرونده که باید به این فایل رمز‌شده تعلق داشته باشد. دادهٔ همراه داخل فایل ذخیره نمی‌شود و موقع بازکردن باید همان بایت‌ها را بدهی. |
+| FIPS 203 و FIPS 140-3 | اولی استاندارد الگوریتم ML-KEM است. دومی اعتبارسنجی ماژول رمزنگاری مشخص است. QHC اعتبارسنجی FIPS 140-3 ندارد. |
+| سربار فایل | تعداد بایت‌هایی که قالب، کلید موقت و تگ به اندازهٔ پیام اضافه می‌کنند. در مسیر X-Wing این عدد ۱٬۱۸۸ بایت است. |
 
-`make` builds `libqhybridcrypt.a`, `libqhybridcrypt.so` and `qhc`. Python applications call the compiled library through `ctypes`. The core and CLI build and run without a Python runtime.
+## کارایی و تفاوت با ابزارهای نزدیک
 
-## FAQ
+![نمودار زمان رمزگذاری و رمزگشایی در حافظه](docs/assets/native-benchmarks.svg)
 
-| Question | Answer |
+| مقایسه روی همان ماشین لینوکس | QHC X-Wing | ابزار نزدیک |
+|---|---:|---:|
+| رمزگذاری ۱ مِبی‌بایت در حافظه | ۲۲۱٫۹۷ µs | libsodium کلاسیک · ۷۰۹٫۶۰ µs |
+| رمزگذاری ۱ کیبی‌بایت در حافظه | ۸۲٫۱۷ µs | libsodium کلاسیک · ۳۸٫۵۵ µs |
+| رمزگذاری فایل ۱ مِبی‌بایتی از خط فرمان | ۴٫۸۶۹ ms | age هیبرید · ۲٫۰۹۴ ms |
+| سربار همان فایل تک‌گیرنده | ۱٬۱۸۸ بایت | age هیبرید · ۱٬۸۹۹ بایت |
+
+در این آزمون، QHC برای API بومی روی ورودی ۱ مِبی‌بایتی زمان کمتری از sealed box کلاسیک داشت و سربار فایلش از age هیبرید کمتر بود. libsodium برای پیام کوچک‌تر و age برای عملیات کامل فایل سریع‌تر بودند. مسیر QHC فایل خروجی را پیش از انتشار **sync** می‌کند. سربار، سرعت و سطح امنیتی هر کدام باید با توجه به کاربرد مقایسه شوند. [نتایج کامل، آزمون ۶۴ مِبی‌بایت و دستور تکرار](docs/PERFORMANCE_FA.md)
+
+## پرسش‌های متداول
+
+| پرسش | پاسخ |
 |---|---|
-| Why “quantum”? | The public-key layer is designed to address attackers who record data today and may gain a capable quantum computer later. It runs on ordinary hardware. |
-| Does opening a file verify who sent it? | Successful authentication checks the envelope and AAD. Anyone with the recipient's public key can create a valid envelope. |
-| What if a key is lost? | A recipient who loses the private seed and its backups loses access. Someone who steals the seed can open previously captured envelopes to that key. |
-| How can I recover the public key? | Run `build/qhc hybrid-public private.xsk public.xpk` with a fresh output path. |
-| What about old files? | The original PEM-based `encrypt` and `decrypt` commands handle suite 1. See [migration](docs/MIGRATION.md) for v2. |
-| Is the project FIPS validated? | FIPS 203 specifies ML-KEM. Q-HybridCrypt lacks a FIPS 140-3 validation and an independent audit. See the [security model](docs/SECURITY.md). |
-| Can I use it as an encrypted disk, backup format, or messenger? | The current API is an in-memory, single-recipient envelope. Storage layout, large-file streaming, replay prevention and sender identity belong to the surrounding application. |
+| هسته واقعاً به چه زبانی نوشته شده؟ | C11. [رمزگذاری و قالب](src/qhybridcrypt.c)، [X-Wing](src/xwing.c)، [ابزار خط فرمان](src/cli.c) و [API عمومی](include/qhybridcrypt.h) در مخزن‌اند. Python فقط یک آداپتور فراخوانی کتابخانهٔ بومی است. |
+| چه کسی می‌تواند فایل را باز کند؟ | گیرندهٔ دارای کلید خصوصی متناظر و AAD درست. |
+| می‌فهمم چه کسی فایل را ساخته؟ | هر دارندهٔ کلید عمومی می‌تواند فایل معتبر بسازد. برای هویت فرستنده به امضا یا کانال احراز هویت‌شده نیاز داری. |
+| اگر کلید خصوصی را گم کنم چه؟ | بدون بذر خصوصی یا پشتیبان، بازیابی ممکن نیست. اگر فقط کلید عمومی گم شد، از `hybrid-public` استفاده کن. |
+| اگر کلید دزدیده شود چه؟ | دارندهٔ کلید می‌تواند فایل‌های گذشته‌ای را که برای همین کلید عمومی رمز شده‌اند باز کند. |
+| اگر فایل تغییر کند یا AAD اشتباه باشد چه؟ | رمزگشایی رد می‌شود و CLI فایل خروجی جدید نمی‌سازد. |
+| فایل‌های خیلی بزرگ یا چند گیرنده چه؟ | مسیر فعلی فایل کامل یک گیرنده را در RAM پردازش می‌کند. برای پیام بالای ۶۴ مِبی‌بایت یا جریان چندگیرنده‌ای به قالب متناسب با آن نیاز داری. |
+| برای چند عملیات سنگین هم‌زمان چه کنم؟ | هم‌زمانی را محدود کن. هر عملیات نزدیک سقف در CLI بافر ورودی و خروجی حدود ۶۴ مِبی‌بایتی دارد. فضای RAM برنامه و OpenSSL هم جداگانه حساب می‌شود. |
+| فایل قدیمی را چطور باز کنم؟ | برای کلید PEM و suite 1 از `encrypt` و `decrypt` استفاده کن. فایل‌های v2 را با همان ابزار قدیمی باز کن. [مهاجرت](docs/MIGRATION.md) |
+| آیا ممیزی شده؟ | تست خودکار دارد. ممیزی امنیتی مستقل و گواهی FIPS 140‑3 ندارد. [مدل امنیتی](docs/SECURITY_FA.md) |
 
-MIT licensed. Report vulnerabilities privately to the maintainers.
+## توسعه و اعتبارسنجی
+
+`make all` ابزار خط فرمان و کتابخانهٔ استاتیک و اشتراکی را می‌سازد. [اتصال C، Python، Go و Kotlin/JVM](docs/BINDINGS.md) و [آزمون‌های GitHub Actions](https://github.com/mcodersir/Q-HybridCrypt/actions/workflows/ci-and-release.yml) در دسترس‌اند. بردارهای آزمون IETF، دست‌کاری فایل، کلید یا AAD اشتباه، حفاظت خروجی و رسیدن به سقف اندازه در CI آزموده می‌شوند.
+
+مجوز پروژه MIT است. گزارش آسیب‌پذیری را خصوصی برای نگه‌دارندگان مخزن بفرست.
