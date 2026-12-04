@@ -1,10 +1,11 @@
-## Q-HybridCrypt 3.0.0
+## Q-HybridCrypt 3.1.0
 
-A native C11 rewrite with a reusable static C library and Linux CLI. The v3
-envelope uses OpenSSL ML-KEM-768, HKDF-SHA-256 and AES-256-GCM in place of
-the v2 custom cascade. The C API also exposes Argon2id password hashing.
+- C11 core with X-Wing (ML-KEM-768 plus X25519), HKDF-SHA-256 and AES-256-GCM for suite 2.
+- Linux x86-64 CLI, static and shared libraries, and Python, Go and Kotlin/JVM binding source.
+- English and Persian quick starts and FAQ, wire-format specification and migration guide.
+- Existing suite 1 keys, envelopes and C API remain available.
+- Release tests include the three IETF X-Wing draft -11 vectors, ASan/UBSan, tampering tests and cross-language interoperability.
 
-- Build: `make`; verify: `make test`; command usage: `build/qhc --help`.
-- OpenSSL 3.5+ is required. The prebuilt CLI is for Linux x86-64.
-- v3 keys, ciphertext and password records are not compatible with v2.
-- Read the README and security limits before use. This release has not been independently audited.
+Install OpenSSL 3.5+ for the default provider. Download the source or Linux x86-64
+archive and verify it with `sha256sum -c SHA256SUMS.txt`. Extract the archive and
+run `build/qhc --help`. The library and envelope are unaudited.

@@ -3,7 +3,7 @@ set -eu
 qhc=$1
 d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT HUP INT TERM
-[ "$("$qhc" --version)" = 3.0.0 ]
+[ "$("$qhc" --version)" = 3.1.0 ]
 "$qhc" keygen "$d/private.pem" "$d/public.pem"
 [ "$(stat -c '%a' "$d/private.pem")" = 600 ]
 "$qhc" keygen "$d/wrong.pem" "$d/wrongpub.pem"
@@ -28,3 +28,15 @@ truncate -s 67108865 "$d/max"
 if "$qhc" encrypt "$d/public.pem" "$d/max" "$d/too-big.qhc"; then exit 1; fi
 [ ! -e "$d/too-big.qhc" ]
 echo 'CLI: PEM, round-trip, AAD, file-output safety, mode and 64 MiB limit passed'
+"$qhc" hybrid-keygen "$d/private.xsk" "$d/public.xpk"
+[ "$(stat -c '%a' "$d/private.xsk")" = 600 ]
+"$qhc" hybrid-public "$d/private.xsk" "$d/recovered.xpk"
+cmp "$d/public.xpk" "$d/recovered.xpk"
+"$qhc" hybrid-encrypt "$d/public.xpk" "$d/in" "$d/hybrid" "$d/aad"
+"$qhc" hybrid-decrypt "$d/private.xsk" "$d/hybrid" "$d/recovered" "$d/aad"
+cmp "$d/in" "$d/recovered"
+if "$qhc" hybrid-decrypt "$d/private.xsk" "$d/hybrid" "$d/fail"; then exit 1; fi
+if "$qhc" hybrid-decrypt "$d/private.xsk" "$d/envelope" "$d/fail" "$d/aad"; then exit 1; fi
+if "$qhc" decrypt "$d/private.pem" "$d/hybrid" "$d/fail" "$d/aad"; then exit 1; fi
+[ ! -e "$d/fail" ]
+echo 'CLI: X-Wing round-trip, public-key recovery, AAD and suite separation passed'
