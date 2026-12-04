@@ -4,7 +4,7 @@
 
 ## دانلود و آزمون بدون محیط توسعه
 
-۱. از [اجرای موفق شاخهٔ main](https://github.com/mcodersir/Q-HybridCrypt/actions/workflows/ci-and-release.yml?query=branch%3Amain) بستهٔ `q-hybridcrypt-windows-x86_64` را از بخش **Artifacts** دانلود کن. برای دریافت بسته ممکن است GitHub ورود بخواهد.
+۱. [فایل ZIP ویندوز x86‑64 نسخهٔ ۳.۳.۰](https://github.com/mcodersir/Q-HybridCrypt/releases/download/v3.3.0/q-hybridcrypt-v3.3.0-windows-x86_64.zip) را از ریلیز عمومی دانلود کن.
 ۲. کل ZIP را استخراج کن. `qhc.exe` و DLL رمزنگاری OpenSSL باید در یک پوشه باشند.
 ۳. در همان پوشه PowerShell باز کن و این مسیر را اجرا کن.
 

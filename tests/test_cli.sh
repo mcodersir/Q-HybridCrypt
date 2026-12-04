@@ -3,7 +3,7 @@ set -eu
 qhc=$1
 d=$(mktemp -d)
 trap 'rm -rf "$d"' EXIT HUP INT TERM
-[ "$("$qhc" --version)" = 3.1.0 ]
+[ "$("$qhc" --version)" = 3.3.0 ]
 "$qhc" keygen "$d/private.pem" "$d/public.pem"
 [ "${OS:-}" = Windows_NT ] || [ "$(stat -c '%a' "$d/private.pem")" = 600 ]
 "$qhc" keygen "$d/wrong.pem" "$d/wrongpub.pem"
@@ -48,3 +48,21 @@ truncate -s 67108865 "$d/max"
 if "$qhc" hybrid-encrypt "$d/public.xpk" "$d/max" "$d/hybrid-too-big"; then exit 1; fi
 [ ! -e "$d/hybrid-too-big" ]
 echo 'CLI: X-Wing 64 MiB round-trip and over-limit rejection passed'
+id=550e8400-e29b-41d4-a716-446655440000
+# This local fixture is software-generated test data, not a QKD key.
+printf '%s' '0123456789abcdef0123456789abcdef' > "$d/qkd"
+printf '%s' '1123456789abcdef0123456789abcdef' > "$d/wrong-qkd"
+"$qhc" qkd-encrypt "$d/public.xpk" "$d/in" "$d/quantum" - "$id" "$d/aad" < "$d/qkd"
+[ "$("$qhc" qkd-keyid "$d/quantum" | tr -d '\r')" = "$id" ]
+"$qhc" qkd-decrypt "$d/private.xsk" "$d/quantum" "$d/quantum.out" "$d/qkd" "$d/aad"
+cmp "$d/in" "$d/quantum.out"
+if "$qhc" qkd-decrypt "$d/private.xsk" "$d/quantum" "$d/fail" "$d/wrong-qkd" "$d/aad"; then exit 1; fi
+if "$qhc" qkd-decrypt "$d/private.xsk" "$d/hybrid" "$d/fail" "$d/qkd" "$d/aad"; then exit 1; fi
+if "$qhc" hybrid-decrypt "$d/private.xsk" "$d/quantum" "$d/fail" "$d/aad"; then exit 1; fi
+if "$qhc" qkd-encrypt "$d/public.xpk" "$d/in" "$d/fail" "$d/qkd" bad-id; then exit 1; fi
+if "$qhc" qkd-decrypt "$d/private.xsk" "$d/quantum" "$d/fail" - "$d/aad" < /dev/null; then exit 1; fi
+if "$qhc" qkd-decrypt "$d/private.xsk" "$d/quantum" "$d/fail" "$d/qkd"; then exit 1; fi
+printf '\000' | dd of="$d/quantum" bs=1 seek=1160 conv=notrunc 2>/dev/null
+if "$qhc" qkd-decrypt "$d/private.xsk" "$d/quantum" "$d/fail" "$d/qkd" "$d/aad"; then exit 1; fi
+[ ! -e "$d/fail" ]
+echo 'CLI: QKD key file, binary stdin, UUID, tampering and suite isolation passed'
