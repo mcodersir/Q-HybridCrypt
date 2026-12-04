@@ -20,3 +20,12 @@ Do not reuse v2 password records as v3 records. Verify with the original
 system during password entry, then rehash the entered password with v3, or
 require a password reset if legacy verification cannot be safely supported.
 There is no v3 wrapper for the old Python Migration SDK.
+
+## From 3.0.0 to 3.1.0
+
+Existing PEM keys, suite 1 envelopes and Argon2id records work through their
+original CLI commands and C API. Moving a record to suite 2 requires generating
+a new X-Wing recipient key, opening it with its existing suite 1 key and AAD,
+and sealing the authenticated plaintext with the new public key. Verify the
+result before replacing your retained copy. Use explicit suite 2 commands
+(`hybrid-keygen`, `hybrid-encrypt`, and `hybrid-decrypt`).

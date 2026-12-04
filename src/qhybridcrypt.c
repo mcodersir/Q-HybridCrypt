@@ -1,4 +1,4 @@
-#include "qhybridcrypt.h"
+#include "xwing.h"
 #include <openssl/core_names.h>
 #include <openssl/crypto.h>
 #include <openssl/evp.h>
@@ -13,12 +13,24 @@
 #error "Q-HybridCrypt requires OpenSSL 3.5 or newer"
 #endif
 
-enum { SALT = 8, KEM = 40, KEM_LEN = 1088, NONCE = 1128,
-       HEAD = 1140, TAG = 16, SECRET = 32, KEY = 32 };
-static const unsigned char magic[8] = {'Q','H','C',3,1,0,0,0};
+enum { SALT = 8, KEM = 40, KEM_LEN = 1088, NONCE_LEN = 12,
+       TAG = 16, SECRET = 32, KEY = 32 };
+typedef struct {
+    unsigned char magic[8];
+    size_t kem_len;
+    const char *info;
+} envelope_suite;
+
+static const envelope_suite ml_suite = {
+    {'Q','H','C',3,1,0,0,0}, KEM_LEN, "Q-HybridCrypt v3 suite 1 / AEAD key"
+};
+static const envelope_suite hybrid_suite = {
+    {'Q','H','C',3,2,0,0,0}, XWING_CT, "Q-HybridCrypt v3 suite 2 / AEAD key"
+};
 static const unsigned char pw_magic[4] = {'Q','P',3,1};
 static const char algorithm[] = "ML-KEM-768";
-_Static_assert(HEAD + TAG == QHC_OVERHEAD, "incorrect envelope overhead");
+_Static_assert(KEM + KEM_LEN + NONCE_LEN + TAG == QHC_OVERHEAD, "incorrect legacy overhead");
+_Static_assert(KEM + XWING_CT + NONCE_LEN + TAG == QHC_HYBRID_OVERHEAD, "incorrect hybrid overhead");
 
 void qhc_free(void *buf, size_t len) { OPENSSL_clear_free(buf, len); }
 
@@ -30,17 +42,16 @@ qhc_status qhc_keygen(EVP_PKEY **key)
 }
 
 static int derive(unsigned char key[KEY], unsigned char secret[SECRET],
-                  const unsigned char *header)
+                  const unsigned char *header, const envelope_suite *suite)
 {
     char digest[] = "SHA256";
-    char info[] = "Q-HybridCrypt v3 suite 1 / AEAD key";
     EVP_KDF *kdf = EVP_KDF_fetch(NULL, "HKDF", NULL);
     EVP_KDF_CTX *ctx = kdf ? EVP_KDF_CTX_new(kdf) : NULL;
     OSSL_PARAM p[] = {
         OSSL_PARAM_construct_utf8_string(OSSL_KDF_PARAM_DIGEST, digest, 0),
         OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_KEY, secret, SECRET),
         OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_SALT, (void *)(header + SALT), 32),
-        OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_INFO, info, sizeof(info)-1),
+        OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_INFO, (void *)suite->info, strlen(suite->info)),
         OSSL_PARAM_construct_end()
     };
     int ok = ctx && EVP_KDF_derive(ctx, key, KEY, p) == 1;
@@ -69,7 +80,7 @@ static int kem(EVP_PKEY *recipient, unsigned char *enc,
 }
 
 /* Return 1 for success, 0 for an authentication failure, -1 for setup error. */
-static int aead(int seal, const unsigned char *key, const unsigned char *head,
+static int aead(int seal, const unsigned char *key, const unsigned char *head, size_t head_len,
                 const unsigned char *in, size_t len, const void *aad,
                 size_t aad_len, unsigned char *out, unsigned char *tag)
 {
@@ -77,8 +88,8 @@ static int aead(int seal, const unsigned char *key, const unsigned char *head,
     unsigned char final[EVP_MAX_BLOCK_LENGTH] = {0};
     int n = 0, tail = 0, r = -1;
     if (!ctx || EVP_CipherInit_ex2(ctx, EVP_aes_256_gcm(), key,
-                                   head + NONCE, seal, NULL) != 1 ||
-        EVP_CipherUpdate(ctx, NULL, &n, head, HEAD) != 1 ||
+                                   head + head_len - NONCE_LEN, seal, NULL) != 1 ||
+        EVP_CipherUpdate(ctx, NULL, &n, head, (int)head_len) != 1 ||
         (aad_len && EVP_CipherUpdate(ctx, NULL, &n, aad, (int)aad_len) != 1))
         goto done;
     n = 0;
@@ -99,64 +110,68 @@ done:
     return r;
 }
 
-static int args(EVP_PKEY *recipient, const void *in, size_t len,
-                const void *aad, size_t aad_len, unsigned char **out, size_t *out_len)
+static int args(const void *in, size_t len, const void *aad, size_t aad_len,
+                unsigned char **out, size_t *out_len)
 {
     if (out) *out = NULL;
     if (out_len) *out_len = 0;
-    return out && out_len && (in || !len) && (aad || !aad_len) &&
-           aad_len <= QHC_MAX_AAD && recipient && EVP_PKEY_is_a(recipient, algorithm);
+    return out && out_len && (in || !len) && (aad || !aad_len) && aad_len <= QHC_MAX_AAD;
 }
 
-qhc_status qhc_seal(EVP_PKEY *recipient, const void *input, size_t len,
-                    const void *aad, size_t aad_len, unsigned char **out, size_t *out_len)
+static qhc_status seal(const envelope_suite *suite, EVP_PKEY *recipient,
+                       const unsigned char *hybrid_key, const void *input, size_t len,
+                       const void *aad, size_t aad_len, unsigned char **out, size_t *out_len)
 {
     unsigned char secret[SECRET] = {0}, key[KEY] = {0};
-    unsigned char *buf;
+    size_t head = KEM + suite->kem_len + NONCE_LEN;
+    size_t total = len + head + TAG;
+    unsigned char *buf = OPENSSL_malloc(total);
     qhc_status result = QHC_CRYPTO;
-    if (!args(recipient, input, len, aad, aad_len, out, out_len) ||
-        len > QHC_MAX_INPUT) return QHC_INVALID;
-    buf = OPENSSL_malloc(len + QHC_OVERHEAD);
     if (!buf) return QHC_MEMORY;
-    memcpy(buf, magic, sizeof(magic));
-    if (RAND_bytes(buf + SALT, 32) == 1 && RAND_bytes(buf + NONCE, 12) == 1 &&
-        kem(recipient, buf + KEM, NULL, secret) && derive(key, secret, buf) &&
-        aead(1, key, buf, input, len, aad, aad_len, buf + HEAD, buf + HEAD + len) == 1) {
+    memcpy(buf, suite->magic, sizeof(suite->magic));
+    if (RAND_bytes(buf + SALT, 32) == 1 &&
+        RAND_bytes(buf + head - NONCE_LEN, NONCE_LEN) == 1 &&
+        (hybrid_key ? qhc_xwing_encap(hybrid_key, buf + KEM, secret)
+                    : kem(recipient, buf + KEM, NULL, secret)) &&
+        derive(key, secret, buf, suite) &&
+        aead(1, key, buf, head, input, len, aad, aad_len, buf + head, buf + head + len) == 1) {
         *out = buf;
-        *out_len = len + QHC_OVERHEAD;
+        *out_len = total;
         buf = NULL;
         result = QHC_OK;
     }
-    qhc_free(buf, len + QHC_OVERHEAD);
+    qhc_free(buf, total);
     OPENSSL_cleanse(secret, sizeof(secret));
     OPENSSL_cleanse(key, sizeof(key));
     return result;
 }
 
-qhc_status qhc_open(EVP_PKEY *recipient, const void *input, size_t len,
-                    const void *aad, size_t aad_len, unsigned char **out, size_t *out_len)
+static qhc_status open_envelope(const envelope_suite *suite, EVP_PKEY *recipient,
+                                const unsigned char *hybrid_key, const void *input, size_t len,
+                                const void *aad, size_t aad_len, unsigned char **out, size_t *out_len)
 {
     unsigned char secret[SECRET] = {0}, key[KEY] = {0}, tag[TAG];
-    const unsigned char *head = input;
+    const unsigned char *header = input;
+    size_t head = KEM + suite->kem_len + NONCE_LEN;
+    size_t overhead = head + TAG;
     unsigned char *buf;
     size_t n, cap;
     qhc_status result = QHC_AUTH;
     int r;
-    if (!args(recipient, input, len, aad, aad_len, out, out_len))
-        return QHC_INVALID;
-    if (len < QHC_OVERHEAD || len > QHC_MAX_INPUT + QHC_OVERHEAD ||
-        memcmp(head, magic, sizeof(magic))) return QHC_AUTH;
-    n = len - QHC_OVERHEAD;
+    if (len < overhead || len > QHC_MAX_INPUT + overhead ||
+        memcmp(header, suite->magic, sizeof(suite->magic))) return QHC_AUTH;
+    n = len - overhead;
     cap = n ? n : 1;
     buf = OPENSSL_zalloc(cap);
     if (!buf) return QHC_MEMORY;
-    memcpy(tag, head + HEAD + n, TAG);
-    if (!kem(recipient, NULL, head + KEM, secret)) goto done;
-    if (!derive(key, secret, head)) {
+    memcpy(tag, header + head + n, TAG);
+    if (!(hybrid_key ? qhc_xwing_decap(hybrid_key, header + KEM, secret)
+                     : kem(recipient, NULL, header + KEM, secret))) goto done;
+    if (!derive(key, secret, header, suite)) {
         result = QHC_CRYPTO;
         goto done;
     }
-    r = aead(0, key, head, head + HEAD, n, aad, aad_len, buf, tag);
+    r = aead(0, key, header, head, header + head, n, aad, aad_len, buf, tag);
     if (r == 1) {
         *out = buf;
         *out_len = n;
@@ -168,6 +183,68 @@ done:
     OPENSSL_cleanse(secret, sizeof(secret));
     OPENSSL_cleanse(key, sizeof(key));
     return result;
+}
+
+qhc_status qhc_seal(EVP_PKEY *recipient, const void *input, size_t len,
+                    const void *aad, size_t aad_len, unsigned char **out, size_t *out_len)
+{
+    if (!args(input, len, aad, aad_len, out, out_len) ||
+        len > QHC_MAX_INPUT || !recipient || !EVP_PKEY_is_a(recipient, algorithm))
+        return QHC_INVALID;
+    return seal(&ml_suite, recipient, NULL, input, len, aad, aad_len, out, out_len);
+}
+
+qhc_status qhc_open(EVP_PKEY *recipient, const void *input, size_t len,
+                    const void *aad, size_t aad_len, unsigned char **out, size_t *out_len)
+{
+    if (!args(input, len, aad, aad_len, out, out_len) ||
+        !recipient || !EVP_PKEY_is_a(recipient, algorithm))
+        return QHC_INVALID;
+    return open_envelope(&ml_suite, recipient, NULL, input, len, aad, aad_len, out, out_len);
+}
+
+qhc_status qhc_hybrid_public(const void *private_key, size_t private_len,
+                             void *public_key, size_t public_len)
+{
+    if (!private_key || private_len != QHC_HYBRID_PRIVATE_SIZE ||
+        !public_key || public_len != QHC_HYBRID_PUBLIC_SIZE)
+        return QHC_INVALID;
+    if (qhc_xwing_public(private_key, public_key)) return QHC_OK;
+    OPENSSL_cleanse(public_key, public_len);
+    return QHC_CRYPTO;
+}
+
+qhc_status qhc_hybrid_keygen(void *private_key, size_t private_len,
+                            void *public_key, size_t public_len)
+{
+    if (!private_key || private_len != QHC_HYBRID_PRIVATE_SIZE ||
+        !public_key || public_len != QHC_HYBRID_PUBLIC_SIZE)
+        return QHC_INVALID;
+    if (RAND_priv_bytes(private_key, QHC_HYBRID_PRIVATE_SIZE) == 1 &&
+        qhc_hybrid_public(private_key, private_len, public_key, public_len) == QHC_OK)
+        return QHC_OK;
+    OPENSSL_cleanse(private_key, private_len);
+    OPENSSL_cleanse(public_key, public_len);
+    return QHC_CRYPTO;
+}
+
+qhc_status qhc_hybrid_seal(const void *key, size_t key_len,
+                          const void *input, size_t len, const void *aad, size_t aad_len,
+                          unsigned char **out, size_t *out_len)
+{
+    if (!args(input, len, aad, aad_len, out, out_len) ||
+        !key || key_len != QHC_HYBRID_PUBLIC_SIZE || len > QHC_MAX_INPUT)
+        return QHC_INVALID;
+    return seal(&hybrid_suite, NULL, key, input, len, aad, aad_len, out, out_len);
+}
+
+qhc_status qhc_hybrid_open(const void *key, size_t key_len,
+                          const void *input, size_t len, const void *aad, size_t aad_len,
+                          unsigned char **out, size_t *out_len)
+{
+    if (!args(input, len, aad, aad_len, out, out_len) || !key || key_len != QHC_HYBRID_PRIVATE_SIZE)
+        return QHC_INVALID;
+    return open_envelope(&hybrid_suite, NULL, key, input, len, aad, aad_len, out, out_len);
 }
 
 static int password_kdf(const void *pw, size_t len, const unsigned char *salt,

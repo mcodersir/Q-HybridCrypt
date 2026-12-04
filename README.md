@@ -1,69 +1,62 @@
-# Q-HybridCrypt 3.0.0
+# Q-HybridCrypt 3.1
 
-[راهنمای فارسی و پرسش‌های متداول](docs/README_FA.md) · [Wire format and security model](docs/FORMAT.md) · [Migrating from v2](docs/MIGRATION.md) · [Performance](docs/PERFORMANCE.md)
+[فارسی](docs/README_FA.md) · [Format and security model](docs/FORMAT.md) · [Language bindings](docs/BINDINGS.md) · [Migration](docs/MIGRATION.md) · [Measurements](docs/PERFORMANCE.md) · [Downloads](https://github.com/mcodersir/Q-HybridCrypt/releases)
 
-Q-HybridCrypt encrypts a file or a byte buffer to a recipient's public key. Only the matching private key should decrypt it. v3 rewrites the core in C11 and delegates all cryptographic primitives to OpenSSL. No Python runtime is needed.
+Q-HybridCrypt is a C11 library and command-line tool for encrypting files or byte buffers to a recipient's public key. The sender needs the recipient's verified public key. The recipient decrypts with their private key. Typical uses include sharing documents or encrypting small application records without a shared password.
 
-| Task | What v3 uses |
+The 3.x series replaces the 2.x Python core. Version 3.1 adds a classical/post-quantum suite and exposes it through a shared library used by Python, Go and Kotlin/JVM.
+
+| Layer | Suite 2 |
 |---|---|
-| Establish a fresh secret for a recipient | ML-KEM-768 ([NIST FIPS 203](https://csrc.nist.gov/pubs/fips/203/final)) |
-| Derive the encryption key | HKDF-SHA-256 |
-| Encrypt and authenticate data | AES-256-GCM |
-| Hash and verify passwords (C API) | Argon2id, 64 MiB, 3 passes, 1 lane |
+| Hybrid key encapsulation | X-Wing as specified in IETF draft -11, combining NIST ML-KEM-768 and X25519 |
+| Envelope key | HKDF-SHA-256 |
+| Authenticated encryption | AES-256-GCM |
 
-“Hybrid” means public-key key encapsulation plus symmetric encryption. It does **not** mean a classical/PQ dual-KEM, sender authentication, or an independently certified implementation.
+The C core uses OpenSSL for the cryptographic primitives and implements the X-Wing composition and QHC framing. The QHC envelope is project-specific.
 
 ## Build and use
 
-Requirements: a C11 compiler, Make, pkg-config, and OpenSSL **3.5+ development files** with the default provider available. The included CLI targets Linux/POSIX. The current prebuilt download is for Linux x86-64 with a compatible OpenSSL 3.5+ runtime; build from source otherwise.
+On Linux, install a C11 compiler, Make, pkg-config and OpenSSL 3.5+ development files. The OpenSSL default provider must be available. The release workflow packages the Linux x86-64 CLI and libraries.
 
-```bash
+```sh
 # Debian 13
 sudo apt install build-essential pkg-config libssl-dev
-
 make
 make test
 make example
 make bench
 
-# Optional system-wide install:
-sudo make install
-```
-
-```bash
-build/qhc keygen private.pem public.pem
+build/qhc hybrid-keygen private.xsk public.xpk
 printf 'My note\n' > note.txt
-build/qhc encrypt public.pem note.txt note.qhc
-build/qhc decrypt private.pem note.qhc recovered.txt
+build/qhc hybrid-encrypt public.xpk note.txt note.qhc
+build/qhc hybrid-decrypt private.xsk note.qhc recovered.txt
 cmp note.txt recovered.txt
 ```
 
-The optional last argument for encrypt and decrypt is a file of associated data (AAD). Its bytes must match exactly on both sides. AAD is not stored in the ciphertext. The CLI will not overwrite existing output. Keep the unencrypted private PEM protected (created with mode 0600 on Linux).
+Transfer the public key freely after verifying its fingerprint over an authenticated channel using `sha256sum public.xpk`. Protect and back up the 32-byte private seed. The CLI creates it with mode 0600. It is stored unencrypted. `hybrid-public` can recover the public key from the seed. CLI output files are created without overwriting existing paths.
 
-## Use from C
+An optional final file argument supplies external associated data (AAD). Both sides supply exactly the same bytes. Messages are limited to 64 MiB and AAD to 64 KiB.
 
-```bash
-cc -std=c11 -Iinclude examples/basic.c build/libqhybridcrypt.a \
-  $(pkg-config --cflags --libs libcrypto) -o qhc-example
-./qhc-example
-```
+## Integrate
 
-See [the public header](include/qhybridcrypt.h) and [full example](examples/basic.c). The four main calls are `qhc_keygen`, `qhc_seal`, `qhc_open`, and `qhc_free`. Call `EVP_PKEY_free` for keys. Free returned buffers with `qhc_free(buffer, length)`. The encryption functions accept up to 64 MiB per message and 64 KiB of AAD; this is not a streaming implementation.
+`make` builds `build/libqhybridcrypt.a` and `build/libqhybridcrypt.so`. See [the C header](include/qhybridcrypt.h), [C example](examples/basic.c) and [Python, Go and Kotlin/JVM guide](docs/BINDINGS.md). The suite 2 ABI uses byte buffers. Native output belongs to the caller and must be released with `qhc_free`.
 
 ## FAQ
 
-**What problem does it solve?** Send a file to someone without sharing a password. Encrypt it with their public key; they decrypt it with their private key. Verify the public key's fingerprint over a trusted channel first.
+**Do I need a quantum computer?** The library runs on ordinary hardware. ML-KEM is designed to resist known classical and quantum attacks. X25519 adds a classical component.
 
-**Do I need a quantum computer?** No. ML-KEM runs on ordinary hardware and is designed to resist known classical and quantum attacks.
+**What does hybrid mean here?** Suite 2 combines ML-KEM-768 and X25519 to derive a shared secret. It then uses symmetric authenticated encryption for the payload. Suite 1 from 3.0 uses ML-KEM-768 as its sole KEM.
 
-**Does a valid file prove who sent it?** No. Anyone with the recipient's public key can encrypt to that recipient. Use a separate authenticated channel or signature if sender identity matters.
+**Does a valid file identify the sender?** Anyone with your public key can produce a valid file. Use a separate authenticated channel or signature if sender identity matters.
 
-**Can v3 open v2 files or use v2 keys?** No. Keys, ciphertext and password records changed. Keep a working v2 environment to decrypt old files, then re-encrypt with a new v3 key. The v2 Python compatibility and migration SDK are not part of v3.
+**Can I open earlier files?** Use the original `keygen`, `encrypt`, and `decrypt` CLI commands and C API for 3.0 PEM keys and suite 1 envelopes. For 2.x, decrypt with the original v2 tools before re-encrypting with 3.1. See the [migration guide](docs/MIGRATION.md).
 
-**Can I lose access if I lose the private key?** Yes. Keep a secure backup. A stolen recipient key can also open previously collected ciphertext. There is no forward secrecy for stored ciphertext.
+**What if the private seed is lost or stolen?** If the seed and backups are lost, recovery is unavailable. A stolen seed lets an attacker decrypt previously collected envelopes addressed to that key.
 
-**Is v3 audited or FIPS-validated?** No. ML-KEM is standardized, but that does not validate this product or its envelope. Treat v3 as unaudited; get an independent review before high-stakes production use.
+**What happens if a file is changed?** The authentication check fails and the CLI creates no output. External AAD also has to match. Ciphertexts reveal the exact plaintext length and can be replayed unless the application prevents it.
 
-**Why not three encryption layers?** One standard authenticated cipher makes this protocol easier to reason about and test. Implementing more layers by hand does not itself demonstrate stronger security.
+**Is the library independently audited or FIPS validated?** Independent audit and product certification are still outstanding. The test suite checks the published X-Wing vectors, tampering, malformed input and interoperability. See the [security model](docs/FORMAT.md) before choosing where to deploy it.
 
-MIT licensed. Report vulnerabilities privately to the maintainers, not in a public issue.
+**Can I hash application passwords?** The existing C API exposes Argon2id for password records. File encryption uses recipient keys.
+
+MIT licensed. Report vulnerabilities privately to the maintainers.
