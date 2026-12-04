@@ -1,0 +1,3 @@
+# The public headers expose the C11 ABI.
+*.h linguist-language=C
+*.c linguist-language=C
