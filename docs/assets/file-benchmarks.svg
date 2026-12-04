@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="420" viewBox="0 0 1000 420" role="img" aria-labelledby="title description">
+<title id="title">زمان CLI روی ext4</title>
+<desc id="description">نقطه میانه و انتهای خط صدک ۹۵ هر عملیات است. هر پنل مقیاس مستقل دارد.</desc>
+<rect x="1" y="1" width="998" height="418" rx="18" fill="#101d32" stroke="#394a60"/>
+<g font-family="Tahoma, DejaVu Sans, sans-serif" fill="#f3f6ff">
+<text x="965" y="45" direction="rtl" text-anchor="start" font-size="24" font-weight="700">مقایسهٔ زمان CLI روی ext4</text>
+<text x="965" y="72" direction="rtl" text-anchor="start" fill="#b9c9de" font-size="14">۳۰ اجرا برای هر حالت · نقطه: میانه · خط تا صدک ۹۵ · مقیاس مستقل در هر پنل</text>
+<rect x="24" y="95" width="464" height="265" rx="12" fill="#17283e" stroke="#3b5068"/>
+<text x="465" y="126" font-size="17" direction="rtl" text-anchor="start">۱ مِبی‌بایت</text>
+<path d="M178 140v175" stroke="#42556e"/><text x="178" y="337" font-size="12" text-anchor="middle" fill="#b9c9de">0</text>
+<path d="M249.5 140v175" stroke="#42556e"/><text x="249.5" y="337" font-size="12" text-anchor="middle" fill="#b9c9de">2</text>
+<path d="M321 140v175" stroke="#42556e"/><text x="321" y="337" font-size="12" text-anchor="middle" fill="#b9c9de">4</text>
+<path d="M392.5 140v175" stroke="#42556e"/><text x="392.5" y="337" font-size="12" text-anchor="middle" fill="#b9c9de">6</text>
+<path d="M464 140v175" stroke="#42556e"/><text x="464" y="337" font-size="12" text-anchor="middle" fill="#b9c9de">8</text>
+<text x="36" y="162" font-size="12" fill="#59d7c6">QHC</text>
+<text x="162" y="162" direction="rtl" text-anchor="start" font-size="12">رمزگذاری</text>
+<path d="M335.28 158h66.90" fill="none" stroke="#59d7c6" stroke-width="2"/><circle cx="335.28" cy="158" r="5" fill="#59d7c6"/>
+<text x="36" y="197" font-size="12" fill="#59d7c6">QHC</text>
+<text x="162" y="197" direction="rtl" text-anchor="start" font-size="12">رمزگشایی</text>
+<path d="M344.25 193h85.20" fill="none" stroke="#59d7c6" stroke-width="2"/><circle cx="344.25" cy="193" r="5" fill="#59d7c6"/>
+<text x="36" y="248" font-size="12" fill="#b3a5fb">age</text>
+<text x="162" y="248" direction="rtl" text-anchor="start" font-size="12">رمزگذاری</text>
+<path d="M259.25 244h24.86" fill="none" stroke="#b3a5fb" stroke-width="2"/><circle cx="259.25" cy="244" r="5" fill="#b3a5fb"/>
+<text x="36" y="283" font-size="12" fill="#b3a5fb">age</text>
+<text x="162" y="283" direction="rtl" text-anchor="start" font-size="12">رمزگشایی</text>
+<path d="M263.56 279h19.06" fill="none" stroke="#b3a5fb" stroke-width="2"/><circle cx="263.56" cy="279" r="5" fill="#b3a5fb"/>
+<rect x="512" y="95" width="464" height="265" rx="12" fill="#17283e" stroke="#3b5068"/>
+<text x="953" y="126" font-size="17" direction="rtl" text-anchor="start">۶۴ مِبی‌بایت</text>
+<path d="M666 140v175" stroke="#42556e"/><text x="666" y="337" font-size="12" text-anchor="middle" fill="#b9c9de">0</text>
+<path d="M737.5 140v175" stroke="#42556e"/><text x="737.5" y="337" font-size="12" text-anchor="middle" fill="#b9c9de">45</text>
+<path d="M809 140v175" stroke="#42556e"/><text x="809" y="337" font-size="12" text-anchor="middle" fill="#b9c9de">90</text>
+<path d="M880.5 140v175" stroke="#42556e"/><text x="880.5" y="337" font-size="12" text-anchor="middle" fill="#b9c9de">135</text>
+<path d="M952 140v175" stroke="#42556e"/><text x="952" y="337" font-size="12" text-anchor="middle" fill="#b9c9de">180</text>
+<text x="524" y="162" font-size="12" fill="#59d7c6">QHC</text>
+<text x="650" y="162" direction="rtl" text-anchor="start" font-size="12">رمزگذاری</text>
+<path d="M778.04 158h51.08" fill="none" stroke="#59d7c6" stroke-width="2"/><circle cx="778.04" cy="158" r="5" fill="#59d7c6"/>
+<text x="524" y="197" font-size="12" fill="#59d7c6">QHC</text>
+<text x="650" y="197" direction="rtl" text-anchor="start" font-size="12">رمزگشایی</text>
+<path d="M772.14 193h37.60" fill="none" stroke="#59d7c6" stroke-width="2"/><circle cx="772.14" cy="193" r="5" fill="#59d7c6"/>
+<text x="524" y="248" font-size="12" fill="#b3a5fb">age</text>
+<text x="650" y="248" direction="rtl" text-anchor="start" font-size="12">رمزگذاری</text>
+<path d="M722.41 244h32.90" fill="none" stroke="#b3a5fb" stroke-width="2"/><circle cx="722.41" cy="244" r="5" fill="#b3a5fb"/>
+<text x="524" y="283" font-size="12" fill="#b3a5fb">age</text>
+<text x="650" y="283" direction="rtl" text-anchor="start" font-size="12">رمزگشایی</text>
+<path d="M733.51 279h205.99" fill="none" stroke="#b3a5fb" stroke-width="2"/><circle cx="733.51" cy="279" r="5" fill="#b3a5fb"/>
+<text x="965" y="393" direction="rtl" text-anchor="start" font-size="14" fill="#b9c9de">یکا: میلی‌ثانیه · زمان فرایند، رمزنگاری و عملیات فایل</text></g></svg>
