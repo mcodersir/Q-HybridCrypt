@@ -1,17 +1,17 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1000" height="325" viewBox="0 0 1000 325" role="img" aria-labelledby="title description">
-  <title id="title">QHC X-Wing envelope layout</title>
-  <desc id="description">A 1172-byte fixed header is followed by ciphertext and a 16-byte GCM authentication tag. Header fields are suite marker, HKDF salt, ML-KEM ciphertext, X25519 ephemeral public key, and GCM nonce. Diagram is not to scale.</desc>
+  <title id="title">ساختار فایل X-Wing در QHC layout</title>
+  <desc id="description">سربرگ ثابت ۱۱۷۲ بایتی، متن رمزشده و تگ اصالت ۱۶ بایتی. پهنای اجزا متناسب با اندازه نیست.</desc>
   <rect x="1" y="1" width="998" height="323" rx="18" fill="#101d32" stroke="#394a60"/>
-  <g font-family="system-ui, sans-serif">
-    <text x="32" y="46" fill="#eff6ff" font-size="25" font-weight="700">QHC X-Wing envelope</text>
-    <text x="32" y="72" fill="#b9c9de" font-size="15">Field widths are schematic</text>
+  <g font-family="Tahoma, DejaVu Sans, sans-serif">
+    <text x="32" y="46" fill="#eff6ff" font-size="25" font-weight="700">‫ساختار فایل X-Wing در QHC‬</text>
+    <text x="32" y="72" fill="#b9c9de" font-size="15">‫پهنای اجزا به اندازهٔ واقعی نیست‬</text>
     <rect x="32" y="94" width="584" height="49" rx="9" fill="#18475e" stroke="#6acbe6"/>
     <rect x="628" y="94" width="222" height="49" rx="9" fill="#293d68" stroke="#95aff4"/>
     <rect x="862" y="94" width="106" height="49" rx="9" fill="#503466" stroke="#d3a8ee"/>
     <g fill="#f3f7ff" font-size="15" font-weight="650">
-      <text x="48" y="124">Fixed header · 1,172 B</text>
-      <text x="642" y="124">Ciphertext · N B</text>
-      <text x="876" y="124">Tag · 16 B</text>
+      <text x="48" y="124">‫سربرگ ثابت، ۱٬۱۷۲ بایت‬</text>
+      <text x="642" y="124">‫متن رمزشده، N بایت‬</text>
+      <text x="876" y="124">‫تگ، ۱۶ بایت‬</text>
     </g>
     <path d="M32 153v12h584v-12 M324 165v17" fill="none" stroke="#6acbe6" stroke-width="2"/>
     <g fill="#15374d" stroke="#4d97b0">
@@ -22,19 +22,19 @@
       <rect x="795" y="192" width="173" height="83" rx="8"/>
     </g>
     <g fill="#f1f8ff" font-size="15" font-weight="600">
-      <text x="46" y="225">Suite marker</text>
-      <text x="225" y="225">HKDF salt</text>
-      <text x="399" y="225">ML-KEM ciphertext</text>
-      <text x="601" y="225">X25519 ephemeral key</text>
-      <text x="809" y="225">GCM nonce</text>
+      <text x="46" y="225">‫شناسهٔ مجموعه‬</text>
+      <text x="225" y="225">‫نمک HKDF‬</text>
+      <text x="399" y="225">‫خروجی ML-KEM‬</text>
+      <text x="601" y="225">‫کلید موقت X25519‬</text>
+      <text x="809" y="225">‫nonce در GCM‬</text>
     </g>
     <g fill="#bed6eb" font-size="14">
-      <text x="46" y="250">Offset 0 · 8 B</text>
-      <text x="225" y="250">Offset 8 · 32 B</text>
-      <text x="399" y="250">Offset 40 · 1,088 B</text>
-      <text x="601" y="250">Offset 1,128 · 32 B</text>
-      <text x="809" y="250">Offset 1,160 · 12 B</text>
-      <text x="32" y="302">GCM authenticates the fixed header and external AAD. External AAD stays outside the envelope.</text>
+      <text x="46" y="250">‫جایگاه ۰، ۸ بایت‬</text>
+      <text x="225" y="250">‫جایگاه ۸، ۳۲ بایت‬</text>
+      <text x="399" y="250">‫جایگاه ۴۰، ۱٬۰۸۸ بایت‬</text>
+      <text x="601" y="250">‫جایگاه ۱٬۱۲۸، ۳۲ بایت‬</text>
+      <text x="809" y="250">‫جایگاه ۱٬۱۶۰، ۱۲ بایت‬</text>
+      <text x="32" y="302">‫اصالت سربرگ و دادهٔ همراه بررسی می‌شود. دادهٔ همراه در فایل ذخیره نمی‌شود.‬</text>
     </g>
   </g>
 </svg>

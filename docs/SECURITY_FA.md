@@ -1,6 +1,6 @@
 # مدل امنیتی، پساکوانتوم و FIPS
 
-[English](SECURITY.md) · [معماری](ARCHITECTURE_FA.md)
+[معماری](ARCHITECTURE_FA.md)
 
 ## چرا «کوانتوم»؟
 
