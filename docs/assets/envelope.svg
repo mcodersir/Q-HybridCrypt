@@ -3,15 +3,15 @@
   <desc id="description">سربرگ ثابت ۱۱۷۲ بایتی، متن رمزشده و تگ اصالت ۱۶ بایتی. پهنای اجزا متناسب با اندازه نیست.</desc>
   <rect x="1" y="1" width="998" height="323" rx="18" fill="#101d32" stroke="#394a60"/>
   <g font-family="Tahoma, DejaVu Sans, sans-serif">
-    <text x="32" y="46" fill="#eff6ff" font-size="25" font-weight="700">‫ساختار فایل X-Wing در QHC‬</text>
-    <text x="32" y="72" fill="#b9c9de" font-size="15">‫پهنای اجزا به اندازهٔ واقعی نیست‬</text>
+    <text x="968" y="46" fill="#eff6ff" font-size="25" font-weight="700" direction="rtl" unicode-bidi="embed" text-anchor="start">ساختار فایل X-Wing در QHC</text>
+    <text x="968" y="72" fill="#b9c9de" font-size="15" direction="rtl" unicode-bidi="embed" text-anchor="start">پهنای اجزا به اندازهٔ واقعی نیست</text>
     <rect x="32" y="94" width="584" height="49" rx="9" fill="#18475e" stroke="#6acbe6"/>
     <rect x="628" y="94" width="222" height="49" rx="9" fill="#293d68" stroke="#95aff4"/>
     <rect x="862" y="94" width="106" height="49" rx="9" fill="#503466" stroke="#d3a8ee"/>
     <g fill="#f3f7ff" font-size="15" font-weight="650">
-      <text x="48" y="124">‫سربرگ ثابت، ۱٬۱۷۲ بایت‬</text>
-      <text x="642" y="124">‫متن رمزشده، N بایت‬</text>
-      <text x="876" y="124">‫تگ، ۱۶ بایت‬</text>
+      <text x="600" y="124" direction="rtl" unicode-bidi="embed" text-anchor="start">سربرگ ثابت، ۱٬۱۷۲ بایت</text>
+      <text x="833" y="124" direction="rtl" unicode-bidi="embed" text-anchor="start">متن رمزشده، N بایت</text>
+      <text x="955" y="124" direction="rtl" unicode-bidi="embed" text-anchor="start">تگ، ۱۶ بایت</text>
     </g>
     <path d="M32 153v12h584v-12 M324 165v17" fill="none" stroke="#6acbe6" stroke-width="2"/>
     <g fill="#15374d" stroke="#4d97b0">
@@ -22,19 +22,19 @@
       <rect x="795" y="192" width="173" height="83" rx="8"/>
     </g>
     <g fill="#f1f8ff" font-size="15" font-weight="600">
-      <text x="46" y="225">‫شناسهٔ مجموعه‬</text>
-      <text x="225" y="225">‫نمک HKDF‬</text>
-      <text x="399" y="225">‫خروجی ML-KEM‬</text>
-      <text x="601" y="225">‫کلید موقت X25519‬</text>
-      <text x="809" y="225">‫nonce در GCM‬</text>
+      <text x="187" y="225" direction="rtl" unicode-bidi="embed" text-anchor="start">شناسهٔ مجموعه</text>
+      <text x="360" y="225" direction="rtl" unicode-bidi="embed" text-anchor="start">نمک HKDF</text>
+      <text x="561" y="225" direction="rtl" unicode-bidi="embed" text-anchor="start">خروجی ML-KEM</text>
+      <text x="770" y="225" direction="rtl" unicode-bidi="embed" text-anchor="start">کلید موقت X25519</text>
+      <text x="953" y="225" direction="rtl" unicode-bidi="embed" text-anchor="start">nonce در GCM</text>
     </g>
     <g fill="#bed6eb" font-size="14">
-      <text x="46" y="250">‫جایگاه ۰، ۸ بایت‬</text>
-      <text x="225" y="250">‫جایگاه ۸، ۳۲ بایت‬</text>
-      <text x="399" y="250">‫جایگاه ۴۰، ۱٬۰۸۸ بایت‬</text>
-      <text x="601" y="250">‫جایگاه ۱٬۱۲۸، ۳۲ بایت‬</text>
-      <text x="809" y="250">‫جایگاه ۱٬۱۶۰، ۱۲ بایت‬</text>
-      <text x="32" y="302">‫اصالت سربرگ و دادهٔ همراه بررسی می‌شود. دادهٔ همراه در فایل ذخیره نمی‌شود.‬</text>
+      <text x="187" y="250" direction="rtl" unicode-bidi="embed" text-anchor="start">جایگاه ۰، ۸ بایت</text>
+      <text x="360" y="250" direction="rtl" unicode-bidi="embed" text-anchor="start">جایگاه ۸، ۳۲ بایت</text>
+      <text x="561" y="250" direction="rtl" unicode-bidi="embed" text-anchor="start">جایگاه ۴۰، ۱٬۰۸۸ بایت</text>
+      <text x="770" y="250" direction="rtl" unicode-bidi="embed" text-anchor="start">جایگاه ۱٬۱۲۸، ۳۲ بایت</text>
+      <text x="953" y="250" direction="rtl" unicode-bidi="embed" text-anchor="start">جایگاه ۱٬۱۶۰، ۱۲ بایت</text>
+      <text x="968" y="302" direction="rtl" unicode-bidi="embed" text-anchor="start">اصالت سربرگ و دادهٔ همراه بررسی می‌شود. دادهٔ همراه در فایل ذخیره نمی‌شود.</text>
     </g>
   </g>
 </svg>
