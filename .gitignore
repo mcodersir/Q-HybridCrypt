@@ -1,3 +1,5 @@
 /build/
 /build-sanitize/
 *.pem
+__pycache__/
+*.xsk
