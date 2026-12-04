@@ -61,7 +61,7 @@ jobs:
           else
             # This main-branch rule authorizes initial publication of v3.1.0.
             [[ "$version" == v3.1.0 ]] || exit 0
-            tag_ref=$(git ls-remote --refs --tags origin "refs/tags/$version")
+            tag_ref=$(git ls-remote --refs --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "refs/tags/$version")
             if [[ -z "$tag_ref" ]]; then
               target=(--target "$GITHUB_SHA")
             elif [[ "${tag_ref%%$'\t'*}" == "$GITHUB_SHA" ]]; then
@@ -81,7 +81,7 @@ jobs:
           cp -r include examples bindings docs README.md LICENSE "$root/"
           "$root/build/qhc" --version
           tar -C "$stage" -czf "$name-linux-x86_64.tar.gz" "$name"
-          git archive --prefix="$name/" --format=tar.gz -o "$name-source.tar.gz" HEAD
+          git -c safe.directory="$GITHUB_WORKSPACE" -C "$GITHUB_WORKSPACE" archive --prefix="$name/" --format=tar.gz -o "$name-source.tar.gz" HEAD
           sha256sum "$name-linux-x86_64.tar.gz" "$name-source.tar.gz" > SHA256SUMS.txt
           gh release create "$version" --repo "$GITHUB_REPOSITORY" "${target[@]}" \
             --title "Q-HybridCrypt $version" --notes-file docs/RELEASE.md \
